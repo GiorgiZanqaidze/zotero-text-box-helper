@@ -45,7 +45,7 @@ Right-click a word in a PDF and choose **Search “word” on YouGlish**. A smal
 2. In Zotero, open **Tools → Plugins**.
 3. Click the gear and choose **Install Plugin From File…**
 
-It is marked as compatible with Zotero 7 to 11. So far, it has been used on Zotero 10 for Windows, and every feature was tested on Zotero 11 for Windows.
+It is marked as compatible with Zotero 7 to 11. So far, it has been used on Zotero 10 for Windows, and its main features were tested on Zotero 11 for Windows.
 
 ## Use it with an AI assistant
 
