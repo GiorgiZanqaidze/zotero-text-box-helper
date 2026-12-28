@@ -45,8 +45,19 @@ const Zotero = {
 	getMainWindow() { throw new Error("no window in tests"); },
 };
 
-const context = vm.createContext({ Zotero });
-vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/bootstrap.js"), "utf8"), context);
+let prefs = {};
+Zotero.Prefs = { get: name => prefs[name], set: (name, value) => { prefs[name] = value; } };
+Zotero.Reader = { _readers: [] };
+Zotero.getMainWindows = () => [];
+
+const load = file => vm.runInContext(fs.readFileSync(path.join(__dirname, "../src", file), "utf8"), context);
+const context = vm.createContext({
+	Zotero,
+	Services: { scriptloader: { loadSubScript: url => load(url.replace("root/", "")) } },
+	setInterval: () => 1,
+	clearInterval() {},
+});
+load("bootstrap.js");
 
 async function run(type, tags, comment) {
 	saved = []; erased = []; errors = [];
@@ -57,8 +68,81 @@ async function run(type, tags, comment) {
 }
 const draw = shapes => run("note", ["make-drawing"], JSON.stringify({ s: shapes }));
 
+// "Two words-\nhere" -> letters like the ones from Zotero's PDF reader
+function letters(text) {
+	let chars = [], x = 0, y = 700;
+	for (let c of text) {
+		let last = chars.at(-1);
+		if (c == "\n") {
+			last.lineBreakAfter = true;
+			if (last.c == "-") last.ignorable = true;
+			x = 0;
+			y -= 20;
+			continue;
+		}
+		if (c == " ") last.spaceAfter = true;
+		else chars.push({ c, rect: [x, y, x + 5, y + 10] });
+		x += 5;
+	}
+	return chars;
+}
+
+async function testWords(words) {
+	let plain = value => JSON.parse(JSON.stringify(value));
+
+	for (let group of [
+		["stride", "strides", "Strides"], ["strive", "strives", "striving", "strived"],
+		["lag", "lags", "lagging", "lagged"], ["facet", "facets"], ["embody", "embodies", "embodied"],
+		["approach", "approaches"], ["compliance", "Compliance"], ["rethink", "rethinking"],
+	]) {
+		assert.equal(new Set(group.map(w => words.stem(w))).size, 1, group.join());
+	}
+	assert.notEqual(words.stem("stride"), words.stem("strive"));
+	assert.notEqual(words.stem("process"), words.stem("proces"));
+	assert.equal(words.stem("წესები"), "წესები");
+
+	let parse = (text, comment) => plain(words.parse(text, comment));
+	assert.deepEqual(parse("strive", "strive: to try hard"), [{ term: "strive", meaning: "to try hard" }]);
+	assert.deepEqual(parse("Trade-offs.", "a compromise"), [{ term: "Trade-offs", meaning: "a compromise" }]);
+	assert.deepEqual(
+		parse("It does not wholly elucidate it.", "wholly: completely\nelucidate: explain\n\nMeaning: not clear"),
+		[{ term: "wholly", meaning: "completely" }, { term: "elucidate", meaning: "explain" }]
+	);
+	assert.deepEqual(parse("a long sentence with many words", "my own thoughts"), []);
+	assert.deepEqual(parse("strive", ""), []);
+
+	let annotation = (text, comment, rects = [[0, 0, 1, 1]]) => ({
+		annotationType: "underline",
+		annotationText: text,
+		annotationComment: comment,
+		annotationColor: "#ffd400",
+		annotationPosition: JSON.stringify({ pageIndex: 0, rects }),
+	});
+	let search = async (annotations, text) => {
+		words.reset();
+		let id = notes.push({ getAnnotations: () => annotations }) - 1;
+		let vocabulary = await words.load(id);
+		return words.find(vocabulary, words.tokens(letters(text)), 0);
+	};
+	let found = await search(
+		[annotation("lags behind", "ჩამორჩენა"), annotation("trade-off", "კომპრომისი"), annotation("elucidate", "explain")],
+		"We were lagging behind. Trade-offs! One trade-\noff to eluci-\ndate. Behind lags nothing."
+	);
+	assert.deepEqual(found.map(f => f.entry.term), ["lags behind", "trade-off", "trade-off", "elucidate"]);
+	assert.deepEqual(found.map(f => f.rects.length), [1, 1, 2, 2]);
+
+	// The word that the user marked does not get a second mark
+	found = await search([annotation("strive", "try", [[0, 700, 30, 710]])], "strive and strive");
+	assert.equal(found.length, 1);
+
+	words.toggle(false);
+	assert.equal(words.enabled, false);
+	words.toggle(true);
+	assert.equal(words.enabled, true);
+}
+
 (async () => {
-	context.startup();
+	context.startup({ rootURI: "root/" });
 
 	let r = await run("note", ["make-textbox", "size-12"], "one\ntwo");
 	assert.equal(r.saved.length, 1);
@@ -108,6 +192,8 @@ const draw = shapes => run("note", ["make-drawing"], JSON.stringify({ s: shapes 
 		assert.equal(r.saved.length + r.erased.length, 0, comment);
 		assert.equal(r.errors.length, 1, comment);
 	}
+
+	await testWords(context.MyWords);
 
 	context.shutdown();
 	assert.equal(observer, null);

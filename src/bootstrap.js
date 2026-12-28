@@ -20,6 +20,8 @@
  *   fill ("solid", "gradient", "hatch"; true = "solid")
  *
  * Everything is saved in one step, together with erasing the sticky note.
+ *
+ * words.js is a separate feature: it marks words that the user has looked up.
  */
 var TEXT_TAG = "make-textbox";
 var DRAW_TAG = "make-drawing";
@@ -452,19 +454,34 @@ async function convert(id) {
 	}
 }
 
-function startup() {
+function startup({ rootURI }) {
+	Services.scriptloader.loadSubScript(rootURI + "words.js");
 	observerID = Zotero.Notifier.registerObserver({
 		notify(event, type, ids) {
-			if (type == "item" && (event == "add" || event == "modify")) {
+			if (type != "item") return;
+			if (event == "add" || event == "modify") {
 				for (let id of ids) convert(id);
 			}
+			MyWords.reset();
 		},
 	}, ["item"], "text-box-helper");
+	for (let win of Zotero.getMainWindows()) MyWords.addMenu(win);
+	MyWords.start();
 }
 
 function shutdown() {
 	if (observerID) Zotero.Notifier.unregisterObserver(observerID);
 	observerID = null;
+	MyWords.stop();
+	for (let win of [...MyWords.menus.keys()]) MyWords.removeMenu(win);
+}
+
+function onMainWindowLoad({ window }) {
+	MyWords.addMenu(window);
+}
+
+function onMainWindowUnload({ window }) {
+	MyWords.removeMenu(window);
 }
 
 function install() {}

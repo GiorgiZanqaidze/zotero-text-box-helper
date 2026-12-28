@@ -49,6 +49,15 @@ A shape is `[kind, numbers..., "label", {options}]`. The label and the options m
 | `shadow` | `true` for a drop shadow |
 | `size`, `tc` | font size and color of the label |
 
+## Word meanings
+
+The plugin also marks words that the user has looked up, everywhere in the same PDF, and shows the meaning on hover. It finds them in the comments of highlights and underlines. When the user asks for the meaning or translation of a word, write the comment so that the plugin understands it:
+
+- One word or short phrase marked: `strive: to try very hard`
+- A longer passage marked: one line for each word, `word: meaning`. The word must appear in the marked text.
+
+Use at most 3 words before the colon. Put other explanations on their own lines.
+
 ## Coordinates
 
 - Units are **PDF points**, starting at the sticky note's **top-left corner**. x goes right, y goes **down**.

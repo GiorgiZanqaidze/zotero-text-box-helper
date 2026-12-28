@@ -1,0 +1,69 @@
+# Text Box Helper for Zotero
+
+A small Zotero plugin that lets AI assistants add text boxes and drawings to PDFs. Zotero connectors for AI (MCP servers) can create sticky notes but not text or ink annotations. The AI creates a sticky note with a special tag, and this plugin turns it into real annotations.
+
+## Files
+
+- `src/bootstrap.js`: text boxes, drawings, startup and shutdown. Plain JavaScript, no dependencies and no build step
+- `src/words.js`: "My words", which marks looked-up words everywhere in the PDF
+- `src/manifest.json`: plugin manifest
+- `updates.json`: update manifest that Zotero reads from the `main` branch
+- `test/test.js`: tests against a small fake Zotero
+- `README.md`: for users. `AI-INSTRUCTIONS.md`: the note format, for AI assistants
+- `docs/examples.png`: preview of the shapes, drawn outside Zotero
+- `text-box-helper.xpi`: build output, ignored by git
+
+## Commands
+
+```bash
+node test/test.js
+cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js icon48.png icon96.png
+```
+
+On Windows without `zip`, use any tool that puts all these files at the top level of the archive. The `.xpi` is a normal zip file.
+
+## How it works
+
+1. `startup()` registers a `Zotero.Notifier` observer for item `add` and `modify` events.
+2. `convert(id)` continues only for sticky notes (`annotationType == "note"`) tagged `make-textbox` or `make-drawing`.
+3. It waits 800 ms, then builds the new annotations from the note's comment and position.
+4. In one database transaction it saves the new annotations and erases the note. If anything fails, the note stays and the error goes to the Zotero log.
+
+For drawings, `parseShape` checks the JSON, `build` turns each shape into strokes, `solid` and `shade` make fills out of pen strokes, and `drawing` groups strokes by color and width in three layers: shadows, fills, lines. Labels become text annotations.
+
+## How "My words" works
+
+1. `load(itemID)` reads the highlights and underlines of the PDF. `parse` takes words and meanings from their comments (see "Word meanings" in `AI-INSTRUCTIONS.md`).
+2. Every 700 ms, `update()` goes through the open readers. For each rendered page without up-to-date marks it splits the page into words (`tokens`), finds matches (`find`) and draws a layer over the page (`drawLayer`).
+3. `stem` cuts English endings, so that *strive* also finds *striving*. Other languages match only the same form.
+4. One `mousemove` listener in each reader shows the meaning. The layer ignores the mouse, so that text selection keeps working.
+
+Nothing is saved. It uses internal parts of the reader: `Zotero.Reader._readers`, `_internalReader._primaryView`, `_pages`, `_pdfPages[n].chars` and `originalPage.viewport.transform`. Check these first when a new Zotero version breaks it.
+
+It was tested in Chromium with the real reader of Zotero 10.0.11: clone zotero/reader at the commit that the Zotero tag points to, run `npm ci` and `npm run build:zotero`, then open `build/zotero/reader.html` with React from `node_modules`.
+
+## Things learned the hard way
+
+- **Keep the 800 ms delay.** An open PDF tab shows a new note asynchronously. If the note is erased first, its icon stays on the screen until the tab is reopened.
+- **PDF coordinates start at the bottom left, y pointing up.** The JSON format uses the note's top-left corner with y pointing down. The conversion is `left + x`, `top - y`.
+- **Text boxes need extra height** (`1.4 * size` per line, plus `0.4 * size`). With less, letters with tails and Georgian letters are cut off.
+- `annotationType` must be set before the other annotation fields, and cannot be changed later.
+- `annotationColor` must be lowercase `#rrggbb`. `annotationSortIndex` must look like `00027|000100|00492`; it counts up inside one drawing to keep the parts in order.
+- Zotero limits an annotation position to 65,000 characters. The plugin stops at 60,000, and at 60 parts in one drawing.
+- Ink annotations cannot be filled, so fills are many 3 pt strokes. They cover the text under them.
+
+## Rules
+
+- Never change the plugin ID `text-box-helper@local.example`. Installed copies would stop getting updates.
+- Never touch annotations that don't have one of the two tags.
+- Never run note content as code. It is data only.
+- No network requests and no data collection. The README promises this.
+- When the note format changes, update `AI-INSTRUCTIONS.md`, the comment at the top of `bootstrap.js` and the tests.
+
+## Release checklist
+
+1. Change the version in `src/manifest.json` and in `updates.json` (both the version and the link). The tests check that they match.
+2. Run the tests, build the `.xpi` and try it in Zotero.
+3. Create the GitHub release `vX.Y.Z` with `text-box-helper.xpi` attached, then push `updates.json` to `main`. The other way round, users would get a broken update link.
+
+`strict_max_version` is `10.*`. For a new major Zotero version, test first, then raise it in both files.
