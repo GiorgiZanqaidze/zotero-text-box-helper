@@ -69,7 +69,7 @@ Zotero.getMainWindows = () => [];
 const load = file => vm.runInContext(fs.readFileSync(path.join(__dirname, "../src", file), "utf8"), context);
 const context = vm.createContext({
 	Zotero,
-	Services: { scriptloader: { loadSubScript: url => load(url.replace("root/", "")) } },
+	Services: { io: { newURI: url => url }, scriptloader: { loadSubScript: url => load(url.replace("root/", "")) } },
 	setInterval: () => 1,
 	clearInterval() {},
 });
@@ -157,7 +157,7 @@ async function testWords(words) {
 	assert.equal(words.enabled, true);
 }
 
-function testYouGlish(youglish) {
+function testYouGlish(youglish, claude) {
 	assert.equal(youglish.clean(" “Trade-offs”, "), "Trade-offs");
 	assert.equal(youglish.clean("lags\nbehind"), "lags behind");
 	assert.equal(youglish.clean("this selection has many more words than one search needs"), "");
@@ -165,7 +165,8 @@ function testYouGlish(youglish) {
 	assert.equal(youglish.url("lags behind?"), "https://youglish.com/pronounce/lags%20behind%3F/english");
 
 	// Only in the right-click menus, and nothing opens before the click
-	assert.deepEqual(listeners.map(l => l.type), ["createViewContextMenu", "createAnnotationContextMenu"]);
+	assert.deepEqual(listeners.map(l => l.type), ["createViewContextMenu", "createAnnotationContextMenu",
+		"renderToolbar", "createViewContextMenu", "createAnnotationContextMenu"]);
 	assert.ok(listeners.every(l => l.id == "test-id"));
 	let page = {
 		id: 1,
@@ -187,32 +188,52 @@ function testYouGlish(youglish) {
 	let items = menu(100 + 25, 40 + 10 + 95);
 	assert.deepEqual(items.map(i => i.label), ["Search “strive” on YouGlish"]);
 	assert.deepEqual(launched, []);
-	let show = youglish.show, shown = [];
-	youglish.show = (win, word) => shown.push([win, word]);
+	let shown = [];
+	youglish.allowSound = () => {};
+	youglish.panel.show = (win, uri, outside) => shown.push([win, uri, outside]);
 	reader._window = "reader window";
 	items[0].onCommand();
-	assert.deepEqual(shown, [["reader window", "strive"]]);
+	assert.deepEqual(shown, [["reader window", "root/youglish.html#strive", "https://youglish.com/pronounce/strive/english"]]);
 	assert.deepEqual(launched, []);
 	// If the panel can't open, the word opens in the browser
-	youglish.show = () => { throw new Error("no panel"); };
+	youglish.panel.show = () => { throw new Error("no panel"); };
 	items[0].onCommand();
 	assert.deepEqual(launched, ["https://youglish.com/pronounce/strive/english"]);
-	youglish.show = show;
 
 	// The panel can be moved and resized, but not lost
 	let win = { innerWidth: 1200, innerHeight: 800 }, rect = { left: 700, top: 150, width: 440, height: 600 };
-	let drag = (...args) => ({ ...youglish.fit(youglish.dragged(rect, ...args), win) });
+	let drag = (...args) => ({ ...youglish.panel.fit(youglish.panel.dragged(rect, ...args), win) });
 	assert.deepEqual(drag("", -100, 20), { ...rect, left: 600, top: 170 });
 	assert.deepEqual(drag("", 5000, 5000), { ...rect, left: 760, top: 200 });
 	assert.deepEqual(drag("se", 30, -100), { ...rect, width: 470, height: 500 });
 	assert.deepEqual(drag("nw", 5000, 5000), { left: 840, top: 350, width: 300, height: 400 });
 	assert.deepEqual(drag("nw", -5000, 0), { ...rect, left: 0, width: 1140 });
-	assert.deepEqual({ ...youglish.savedRect(win) }, { left: 736, top: 176, width: 440, height: 600 });
-	prefs[youglish.PREF] = JSON.stringify(rect);
-	assert.deepEqual({ ...youglish.savedRect(win) }, rect);
+	assert.deepEqual({ ...youglish.panel.savedRect(win) }, { left: 736, top: 176, width: 440, height: 600 });
+	prefs[youglish.panel.pref] = JSON.stringify(rect);
+	assert.deepEqual({ ...youglish.panel.savedRect(win) }, rect);
 	assert.equal(menu(100 + 25, 40 + 10 + 300).length, 0);
 	view._selectionRanges = [{ collapsed: false, text: "strive hard", position: { pageIndex: 0, rects: [[15, 700, 70, 710]] } }];
 	assert.deepEqual(menu(100 + 25, 40 + 10 + 95).map(i => i.label), ["Search “strive hard” on YouGlish"]);
+
+	// Claude: a new chat with a question, and only after a click
+	let asked = [];
+	claude.panel.show = (win, uri) => asked.push(decodeURIComponent(uri));
+	let claudeMenu = (x, y) => {
+		let items = [];
+		listeners[3].handler({ reader, params: { x, y }, append: item => items.push(item) });
+		return items;
+	};
+	items = claudeMenu(100 + 25, 40 + 10 + 95);
+	assert.deepEqual(items.map(i => i.label), ["Ask Claude about “strive hard”"]);
+	view._selectionRanges = [];
+	items = claudeMenu(100 + 25, 40 + 10 + 95);
+	assert.deepEqual(items.map(i => i.label), ["Ask Claude about “strive”"]);
+	assert.deepEqual(asked, []);
+	items[0].onCommand();
+	assert.equal(asked.length, 1);
+	assert.ok(asked[0].startsWith("https://claude.ai/new?q=What does “strive” mean here?"));
+	assert.ok(asked[0].includes("The sentence: “we strive hard”"));
+	assert.equal(claudeMenu(100 + 25, 40 + 10 + 300).length, 0);
 }
 
 (async () => {
@@ -268,7 +289,7 @@ function testYouGlish(youglish) {
 	}
 
 	await testWords(context.MyWords);
-	testYouGlish(context.YouGlish);
+	testYouGlish(context.YouGlish, context.ClaudeChat);
 
 	context.shutdown();
 	assert.equal(observer, null);

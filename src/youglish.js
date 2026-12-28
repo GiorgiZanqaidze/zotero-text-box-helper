@@ -5,11 +5,16 @@
  */
 var YouGlish = {
 	MAX_WORDS: 6,
-	PREF: "textBoxHelper.youglishPanel",
 	// YouTube wants its player to be at least 200 x 200
-	MIN_WIDTH: 300,
-	MIN_HEIGHT: 400,
-	panels: new Map(),
+	panel: new WebPanel({
+		title: "YouGlish",
+		pref: "textBoxHelper.youglishPanel",
+		color: "#2f5bea",
+		width: 440,
+		height: 600,
+		minWidth: 300,
+		minHeight: 400,
+	}),
 
 	register(pluginID, rootURI) {
 		this.page = rootURI + "youglish.html";
@@ -53,7 +58,8 @@ var YouGlish = {
 
 	open(reader, word) {
 		try {
-			this.show(reader._window || Zotero.getMainWindow(), word);
+			this.allowSound();
+			this.panel.show(reader._window || Zotero.getMainWindow(), this.pageURI(word), this.url(word));
 		}
 		catch (e) {
 			// Better in the browser than not at all
@@ -62,178 +68,12 @@ var YouGlish = {
 		}
 	},
 
-	// ---- Panel ----
-
-	show(win, word) {
-		let panel = this.panels.get(win);
-		if (!panel || !panel.box.isConnected) {
-			panel = this.createPanel(win);
-			this.panels.set(win, panel);
-		}
-		panel.word = word;
-		panel.browser.loadURI(this.pageURI(word), {
-			triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
-		});
-	},
-
-	close(win) {
-		let panel = this.panels.get(win);
-		if (!panel) return;
-		this.panels.delete(win);
-		// Removing the browser also stops the video
-		panel.box.remove();
-		win.removeEventListener("resize", panel.onResize);
-	},
-
-	closeAll() {
-		for (let win of [...this.panels.keys()]) {
-			try {
-				this.close(win);
-			}
-			catch (e) {
-				// The window is already closed
-			}
-		}
-	},
-
-	createPanel(win) {
-		let doc = win.document;
-		let html = (tag, css, text) => {
-			let element = doc.createElementNS("http://www.w3.org/1999/xhtml", tag);
-			element.style.cssText = css;
-			if (text) element.textContent = text;
-			return element;
-		};
-		let box = html("div", "position:fixed;box-sizing:border-box;z-index:10000;display:flex;flex-direction:column;"
-			+ "overflow:hidden;background:#fff;"
-			+ "border-radius:8px;box-shadow:0 0 0 1px #8888,0 6px 24px rgba(0,0,0,.35);");
-		box.className = "tbh-youglish";
-		let bar = html("div", "display:flex;align-items:center;flex:none;height:34px;padding:0 6px 0 12px;"
-			+ "background:#2f5bea;color:#fff;font:600 13px sans-serif;cursor:move;user-select:none;");
-		bar.append(html("span", "flex:1;", "YouGlish"));
-		let buttonCSS = "appearance:none;min-width:0;margin:0 0 0 4px;padding:3px 9px;border:0;border-radius:5px;"
-			+ "background:rgba(255,255,255,.18);color:#fff;font:13px sans-serif;cursor:pointer;";
-		let outside = html("button", buttonCSS, "Open in browser");
-		let close = html("button", buttonCSS, "✕");
-		close.title = "Close";
-		bar.append(outside, close);
-
-		// The same settings as in Zotero's own window for web pages (basicViewer)
-		let browser = doc.createXULElement("browser");
-		for (let [name, value] of Object.entries({
-			type: "content",
-			remote: "false",
-			maychangeremoteness: "true",
-			disableglobalhistory: "true",
-		})) {
-			browser.setAttribute(name, value);
-		}
-		browser.style.cssText = "flex:1;min-height:0;width:100%;border:0;";
-		box.append(bar, browser);
-
-		let panel = { box, browser, word: "" };
-		outside.addEventListener("click", () => Zotero.launchURL(this.url(panel.word)));
-		close.addEventListener("click", () => this.close(win));
-		this.makeDraggable(win, panel, bar, "");
-		let edge = "4px", corner = "12px";
-		for (let side of ["n", "s", "w", "e", "nw", "ne", "sw", "se"]) {
-			let grip = html("div", `position:absolute;z-index:1;cursor:${side}-resize;`
-				+ `${side.includes("s") ? "bottom" : "top"}:0;${side.includes("e") ? "right" : "left"}:0;`
-				+ `width:${side.length == 2 ? corner : "ns".includes(side) ? "100%" : edge};`
-				+ `height:${side.length == 2 ? corner : "we".includes(side) ? "100%" : edge};`);
-			this.makeDraggable(win, panel, grip, side);
-			box.append(grip);
-		}
-		this.allowSound();
-		this.place(win, panel, this.savedRect(win));
-		panel.onResize = () => this.place(win, panel, panel.rect);
-		win.addEventListener("resize", panel.onResize);
-		win.addEventListener("unload", () => this.panels.delete(win), { once: true });
-		doc.documentElement.append(box);
-		return panel;
-	},
-
 	// The user asked for the video, so it may start with sound. This is only for our
 	// own page, and only until Zotero closes.
 	allowSound() {
 		let principal = Services.scriptSecurityManager.createContentPrincipal(Services.io.newURI(this.page), {});
 		Services.perms.addFromPrincipal(principal, "autoplay-media",
 			Services.perms.ALLOW_ACTION, Services.perms.EXPIRE_SESSION);
-	},
-
-	// ---- Size and place ----
-
-	// Where the user left the panel last time, or the bottom right corner
-	savedRect(win) {
-		try {
-			let rect = JSON.parse(Zotero.Prefs.get(this.PREF));
-			if (["left", "top", "width", "height"].every(key => Number.isFinite(rect[key]))) return rect;
-		}
-		catch (e) {
-			// Nothing saved yet
-		}
-		let width = 440, height = Math.min(600, win.innerHeight * 0.85);
-		return { left: win.innerWidth - width - 24, top: win.innerHeight - height - 24, width, height };
-	},
-
-	// Not smaller than the video needs, and always inside the window
-	fit(rect, win) {
-		let width = Math.min(Math.max(rect.width, this.MIN_WIDTH), win.innerWidth);
-		let height = Math.min(Math.max(rect.height, this.MIN_HEIGHT), win.innerHeight);
-		return {
-			width,
-			height,
-			left: Math.max(0, Math.min(rect.left, win.innerWidth - width)),
-			top: Math.max(0, Math.min(rect.top, win.innerHeight - height)),
-		};
-	},
-
-	// side: "" moves the panel, "n", "se"... pulls that edge or corner
-	dragged(rect, side, dx, dy) {
-		let { left, top, width, height } = rect;
-		if (!side) return { left: left + dx, top: top + dy, width, height };
-		if (side.includes("e")) width = Math.max(this.MIN_WIDTH, width + dx);
-		if (side.includes("s")) height = Math.max(this.MIN_HEIGHT, height + dy);
-		// The opposite edge stays where it is
-		if (side.includes("w")) {
-			width = Math.max(this.MIN_WIDTH, width - Math.max(dx, -left));
-			left = rect.left + rect.width - width;
-		}
-		if (side.includes("n")) {
-			height = Math.max(this.MIN_HEIGHT, height - Math.max(dy, -top));
-			top = rect.top + rect.height - height;
-		}
-		return { left, top, width, height };
-	},
-
-	place(win, panel, rect) {
-		panel.rect = this.fit(rect, win);
-		for (let [key, value] of Object.entries(panel.rect)) {
-			panel.box.style[key] = value + "px";
-		}
-	},
-
-	makeDraggable(win, panel, element, side) {
-		let start = null;
-		element.addEventListener("pointerdown", (event) => {
-			if (event.button || event.target.localName == "button") return;
-			start = { x: event.clientX, y: event.clientY, rect: panel.rect };
-			element.setPointerCapture(event.pointerId);
-			// Or the web page would take the mouse
-			panel.browser.style.pointerEvents = "none";
-		});
-		element.addEventListener("pointermove", (event) => {
-			if (!start) return;
-			this.place(win, panel, this.dragged(start.rect, side, event.clientX - start.x, event.clientY - start.y));
-		});
-		let stop = () => {
-			if (!start) return;
-			start = null;
-			panel.browser.style.pointerEvents = "";
-			Zotero.Prefs.set(this.PREF, JSON.stringify(panel.rect));
-		};
-		element.addEventListener("pointerup", stop);
-		element.addEventListener("pointercancel", stop);
 	},
 
 	// Selected text -> what to search for, or "" when it is too long
