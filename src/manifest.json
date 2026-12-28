@@ -14,7 +14,7 @@
       "id": "text-box-helper@local.example",
       "update_url": "https://raw.githubusercontent.com/GiorgiZanqaidze/zotero-text-box-helper/main/updates.json",
       "strict_min_version": "7.0",
-      "strict_max_version": "10.*"
+      "strict_max_version": "11.*"
     }
   }
 }

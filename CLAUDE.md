@@ -68,4 +68,6 @@ It was tested in Chromium with the real reader of Zotero 10.0.11: clone zotero/r
 2. Run the tests, build the `.xpi` and try it in Zotero.
 3. Create the GitHub release `vX.Y.Z` with `text-box-helper.xpi` attached, then push `updates.json` to `main`. The other way round, users would get a broken update link.
 
-`strict_max_version` is `10.*`. For a new major Zotero version, test first, then raise it in both files.
+`strict_max_version` is `11.*`. For a new major Zotero version, test first, then raise it in both files. If the code does not change, no new release is needed: `updates.json` on `main` is enough, also for people who already have the plugin.
+
+Zotero plans to stop `loadSubScript` from loading a plugin's own files. Then use `loadSubScriptWithOptions(url, { target, allowUnsafeURL: true })`; see "Zotero 11 for Developers".
