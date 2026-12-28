@@ -461,7 +461,7 @@ function startup({ id, rootURI }) {
 	Services.scriptloader.loadSubScript(rootURI + "words.js");
 	Services.scriptloader.loadSubScript(rootURI + "youglish.js");
 	// Zotero removes these again when the plugin is turned off
-	YouGlish.register(id);
+	YouGlish.register(id, rootURI);
 	observerID = Zotero.Notifier.registerObserver({
 		notify(event, type, ids) {
 			if (type != "item") return;
@@ -479,6 +479,7 @@ function shutdown() {
 	if (observerID) Zotero.Notifier.unregisterObserver(observerID);
 	observerID = null;
 	MyWords.stop();
+	YouGlish.closeAll();
 	for (let win of [...MyWords.menus.keys()]) MyWords.removeMenu(win);
 }
 

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>YouGlish</title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
+iframe { display: block; width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<!-- The YouGlish widget works only inside a frame. The word comes after the # in the address. -->
+<iframe id="widget" allow="autoplay; encrypted-media; fullscreen" referrerpolicy="no-referrer"></iframe>
+<script>
+function show() {
+	let word = location.hash.slice(1);
+	if (!word) return;
+	// search box (1), accents (2), title (4), captions (8), speed (16), buttons (64)
+	document.getElementById("widget").src
+		= `https://youglish.com/pronounce/${word}/english/all/emb=1&e_id=yg-widget-0&e_comp=95`;
+}
+addEventListener("hashchange", show);
+show();
+</script>
+</body>
+</html>

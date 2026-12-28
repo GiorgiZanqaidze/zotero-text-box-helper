@@ -37,7 +37,7 @@ The marks are only on your screen. They are not saved in the PDF or in your libr
 
 ## Hear a word
 
-Right-click a word in a PDF and choose **Search “word” on YouGlish**. Your browser opens [YouGlish](https://youglish.com), where real people say the word in YouTube videos. To search for a short phrase, select it first and right-click the selection.
+Right-click a word in a PDF and choose **Search “word” on YouGlish**. A small [YouGlish](https://youglish.com) panel opens inside Zotero, where real people say the word in YouTube videos. Drag the panel by its blue bar. **Open in browser** shows the full page. To search for a short phrase, select it first and right-click the selection.
 
 ## Install
 
@@ -68,7 +68,7 @@ After about a second, the note becomes a text box.
 
 - It changes only sticky notes with the tag `make-textbox` or `make-drawing`. For *My words* it reads your highlights, underlines and their comments, and changes nothing.
 - When it converts a note, it **permanently erases that sticky note** and keeps the new annotation. If something goes wrong, the note stays.
-- It collects nothing and sends nothing by itself. Only when you choose the YouGlish menu item, your browser opens that word on youglish.com. Zotero itself checks this repository for updates.
+- It collects nothing and sends nothing by itself. Only when you choose the YouGlish menu item, the panel opens that word on youglish.com, which plays a YouTube video ([YouTube terms](https://www.youtube.com/t/terms)). Zotero itself checks this repository for updates.
 - This plugin is not connected to YouGlish in any way.
 - Drawings are read as plain data (JSON) and never run as code.
 - Like every Zotero plugin, it has full access to Zotero. The code is short, so you can read it first: [src](src).
@@ -86,7 +86,7 @@ No dependencies and no build tools, only Node.js for the tests.
 
 ```bash
 node test/test.js
-cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js youglish.js icon48.png icon96.png
+cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js youglish.js youglish.html icon48.png icon96.png
 ```
 
 For a new release, change the version in `src/manifest.json` and in `updates.json` (also in its link), then attach the new `.xpi` to a GitHub release.

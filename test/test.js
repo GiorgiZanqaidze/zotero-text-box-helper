@@ -187,8 +187,17 @@ function testYouGlish(youglish) {
 	let items = menu(100 + 25, 40 + 10 + 95);
 	assert.deepEqual(items.map(i => i.label), ["Search “strive” on YouGlish"]);
 	assert.deepEqual(launched, []);
+	let show = youglish.show, shown = [];
+	youglish.show = (win, word) => shown.push([win, word]);
+	reader._window = "reader window";
+	items[0].onCommand();
+	assert.deepEqual(shown, [["reader window", "strive"]]);
+	assert.deepEqual(launched, []);
+	// If the panel can't open, the word opens in the browser
+	youglish.show = () => { throw new Error("no panel"); };
 	items[0].onCommand();
 	assert.deepEqual(launched, ["https://youglish.com/pronounce/strive/english"]);
+	youglish.show = show;
 	assert.equal(menu(100 + 25, 40 + 10 + 300).length, 0);
 	view._selectionRanges = [{ collapsed: false, text: "strive hard", position: { pageIndex: 0, rects: [[15, 700, 70, 710]] } }];
 	assert.deepEqual(menu(100 + 25, 40 + 10 + 95).map(i => i.label), ["Search “strive hard” on YouGlish"]);
