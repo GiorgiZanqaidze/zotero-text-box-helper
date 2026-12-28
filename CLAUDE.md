@@ -6,6 +6,7 @@ A small Zotero plugin that lets AI assistants add text boxes and drawings to PDF
 
 - `src/bootstrap.js`: text boxes, drawings, startup and shutdown. Plain JavaScript, no dependencies and no build step
 - `src/words.js`: "My words", which marks looked-up words everywhere in the PDF
+- `src/youglish.js`: right-click a word to search it on YouGlish. It uses the official `Zotero.Reader.registerEventListener`, and finds the word under the mouse with `MyWords.tokens`. Only in the menu, with no popup button: the owner asked for that
 - `src/manifest.json`: plugin manifest
 - `updates.json`: update manifest that Zotero reads from the `main` branch
 - `test/test.js`: tests against a small fake Zotero
@@ -17,7 +18,7 @@ A small Zotero plugin that lets AI assistants add text boxes and drawings to PDF
 
 ```bash
 node test/test.js
-cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js icon48.png icon96.png
+cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js youglish.js icon48.png icon96.png
 ```
 
 On Windows without `zip`, use any tool that puts all these files at the top level of the archive. The `.xpi` is a normal zip file.
@@ -26,8 +27,8 @@ On Windows without `zip`, use any tool that puts all these files at the top leve
 
 1. `startup()` registers a `Zotero.Notifier` observer for item `add` and `modify` events.
 2. `convert(id)` continues only for sticky notes (`annotationType == "note"`) tagged `make-textbox` or `make-drawing`.
-3. It waits 800 ms, then builds the new annotations from the note's comment and position.
-4. In one database transaction it saves the new annotations and erases the note. If anything fails, the note stays and the error goes to the Zotero log.
+3. It waits 300 ms, then builds the new annotations from the note's comment and position.
+4. It saves all new annotations in one database transaction, then erases the note. If anything fails, the note stays and the error goes to the Zotero log.
 
 For drawings, `parseShape` checks the JSON, `build` turns each shape into strokes, `solid` and `shade` make fills out of pen strokes, and `drawing` groups strokes by color and width in three layers: shadows, fills, lines. Labels become text annotations.
 
@@ -44,7 +45,7 @@ It was tested in Chromium with the real reader of Zotero 10.0.11: clone zotero/r
 
 ## Things learned the hard way
 
-- **Keep the 800 ms delay.** An open PDF tab shows a new note asynchronously. If the note is erased first, its icon stays on the screen until the tab is reopened.
+- **Erase the sticky note in its own transaction, after the new annotations are saved.** In one shared transaction, Zotero's reader handles the "add" event first, sees that the note is already gone from its list, and never removes the note's icon from the screen. (A longer delay did not help; 1.2.0 to 1.3.1 had this bug.)
 - **PDF coordinates start at the bottom left, y pointing up.** The JSON format uses the note's top-left corner with y pointing down. The conversion is `left + x`, `top - y`.
 - **Text boxes need extra height** (`1.4 * size` per line, plus `0.4 * size`). With less, letters with tails and Georgian letters are cut off.
 - `annotationType` must be set before the other annotation fields, and cannot be changed later.
@@ -57,7 +58,7 @@ It was tested in Chromium with the real reader of Zotero 10.0.11: clone zotero/r
 - Never change the plugin ID `text-box-helper@local.example`. Installed copies would stop getting updates.
 - Never touch annotations that don't have one of the two tags.
 - Never run note content as code. It is data only.
-- No network requests and no data collection. The README promises this.
+- No network requests and no data collection. The README promises this. The one exception is opening youglish.com in the browser when the user chooses the menu item.
 - When the note format changes, update `AI-INSTRUCTIONS.md`, the comment at the top of `bootstrap.js` and the tests.
 
 ## Release checklist

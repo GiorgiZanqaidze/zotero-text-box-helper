@@ -149,11 +149,11 @@ var MyWords = {
 
 	// ---- Finding words on a page ----
 
-	// Letters from Zotero's PDF reader -> [{ stem, rects }] in PDF coordinates
+	// Letters from Zotero's PDF reader -> [{ text, stem, rects }] in PDF coordinates
 	tokens(chars) {
 		let tokens = [], text = "", rects = [], open = false;
 		let finish = () => {
-			if (text) tokens.push({ stem: this.stem(text), rects });
+			if (text) tokens.push({ text, stem: this.stem(text), rects });
 			text = "";
 			rects = [];
 			open = false;

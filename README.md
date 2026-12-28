@@ -35,6 +35,10 @@ Other forms are found too: *strive* also finds *strives* and *striving*. This wo
 
 The marks are only on your screen. They are not saved in the PDF or in your library. To turn them off, use **Tools → Mark My Words in PDFs**.
 
+## Hear a word
+
+Right-click a word in a PDF and choose **Search “word” on YouGlish**. Your browser opens [YouGlish](https://youglish.com), where real people say the word in YouTube videos. To search for a short phrase, select it first and right-click the selection.
+
 ## Install
 
 1. Download `text-box-helper.xpi` from the [latest release](https://github.com/GiorgiZanqaidze/zotero-text-box-helper/releases/latest). In Firefox, right-click the link and choose **Save Link As**.
@@ -64,7 +68,8 @@ After about a second, the note becomes a text box.
 
 - It changes only sticky notes with the tag `make-textbox` or `make-drawing`. For *My words* it reads your highlights, underlines and their comments, and changes nothing.
 - When it converts a note, it **permanently erases that sticky note** and keeps the new annotation. If something goes wrong, the note stays.
-- It sends nothing to the internet and collects nothing. Zotero itself checks this repository for updates.
+- It collects nothing and sends nothing by itself. Only when you choose the YouGlish menu item, your browser opens that word on youglish.com. Zotero itself checks this repository for updates.
+- This plugin is not connected to YouGlish in any way.
 - Drawings are read as plain data (JSON) and never run as code.
 - Like every Zotero plugin, it has full access to Zotero. The code is short, so you can read it first: [src](src).
 
@@ -81,7 +86,7 @@ No dependencies and no build tools, only Node.js for the tests.
 
 ```bash
 node test/test.js
-cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js icon48.png icon96.png
+cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js youglish.js icon48.png icon96.png
 ```
 
 For a new release, change the version in `src/manifest.json` and in `updates.json` (also in its link), then attach the new `.xpi` to a GitHub release.

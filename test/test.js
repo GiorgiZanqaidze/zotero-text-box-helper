@@ -6,6 +6,7 @@ const vm = require("node:vm");
 
 let saved = [], erased = [], errors = [], observer = null;
 let notes = [];
+let inTransaction = false;
 
 class Item {
 	constructor(type) { this.itemType = type; }
@@ -26,7 +27,11 @@ function note(type, tags, comment) {
 		parentID: 5,
 		hasTag: tag => tags.includes(tag),
 		getTags: () => tags.map(tag => ({ tag })),
-		async erase() { erased.push(id); },
+		async eraseTx() {
+			// Erasing together with saving leaves the icon on the screen
+			assert.equal(inTransaction, false);
+			erased.push(id);
+		},
 	};
 	notes.push(item);
 	return id;
@@ -35,7 +40,13 @@ function note(type, tags, comment) {
 const Zotero = {
 	Item,
 	Items: { getAsync: async id => notes[id] },
-	DB: { executeTransaction: async fn => fn() },
+	DB: {
+		async executeTransaction(fn) {
+			inTransaction = true;
+			await fn();
+			inTransaction = false;
+		},
+	},
 	Promise: { delay: async () => {} },
 	Notifier: {
 		registerObserver(o) { observer = o; return "id"; },
@@ -47,7 +58,12 @@ const Zotero = {
 
 let prefs = {};
 Zotero.Prefs = { get: name => prefs[name], set: (name, value) => { prefs[name] = value; } };
-Zotero.Reader = { _readers: [] };
+let listeners = [], launched = [];
+Zotero.Reader = {
+	_readers: [],
+	registerEventListener: (type, handler, id) => listeners.push({ type, handler, id }),
+};
+Zotero.launchURL = url => launched.push(url);
 Zotero.getMainWindows = () => [];
 
 const load = file => vm.runInContext(fs.readFileSync(path.join(__dirname, "../src", file), "utf8"), context);
@@ -141,8 +157,45 @@ async function testWords(words) {
 	assert.equal(words.enabled, true);
 }
 
+function testYouGlish(youglish) {
+	assert.equal(youglish.clean(" “Trade-offs”, "), "Trade-offs");
+	assert.equal(youglish.clean("lags\nbehind"), "lags behind");
+	assert.equal(youglish.clean("this selection has many more words than one search needs"), "");
+	assert.equal(youglish.clean("..."), "");
+	assert.equal(youglish.url("lags behind?"), "https://youglish.com/pronounce/lags%20behind%3F/english");
+
+	// Only in the right-click menus, and nothing opens before the click
+	assert.deepEqual(listeners.map(l => l.type), ["createViewContextMenu", "createAnnotationContextMenu"]);
+	assert.ok(listeners.every(l => l.id == "test-id"));
+	let page = {
+		id: 1,
+		div: { clientLeft: 0, clientTop: 0, getBoundingClientRect: () => ({ left: 0, top: 10, right: 500, bottom: 810 }) },
+		viewport: { transform: [1, 0, 0, -1, 0, 800] },
+	};
+	let view = {
+		_iframe: { getBoundingClientRect: () => ({ left: 100, top: 40, width: 500, height: 900 }) },
+		_pages: [{ originalPage: page }],
+		_pdfPages: { 0: { chars: letters("we strive hard") } },
+		_selectionRanges: [],
+	};
+	let reader = { type: "pdf", itemID: 1, _internalReader: { _primaryView: view } };
+	let menu = (x, y) => {
+		let items = [];
+		listeners[0].handler({ reader, params: { x, y }, append: item => items.push(item) });
+		return items;
+	};
+	let items = menu(100 + 25, 40 + 10 + 95);
+	assert.deepEqual(items.map(i => i.label), ["Search “strive” on YouGlish"]);
+	assert.deepEqual(launched, []);
+	items[0].onCommand();
+	assert.deepEqual(launched, ["https://youglish.com/pronounce/strive/english"]);
+	assert.equal(menu(100 + 25, 40 + 10 + 300).length, 0);
+	view._selectionRanges = [{ collapsed: false, text: "strive hard", position: { pageIndex: 0, rects: [[15, 700, 70, 710]] } }];
+	assert.deepEqual(menu(100 + 25, 40 + 10 + 95).map(i => i.label), ["Search “strive hard” on YouGlish"]);
+}
+
 (async () => {
-	context.startup({ rootURI: "root/" });
+	context.startup({ id: "test-id", rootURI: "root/" });
 
 	let r = await run("note", ["make-textbox", "size-12"], "one\ntwo");
 	assert.equal(r.saved.length, 1);
@@ -194,6 +247,7 @@ async function testWords(words) {
 	}
 
 	await testWords(context.MyWords);
+	testYouGlish(context.YouGlish);
 
 	context.shutdown();
 	assert.equal(observer, null);

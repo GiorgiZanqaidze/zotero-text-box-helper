@@ -19,9 +19,10 @@
  *   tc (label color), shadow (true), fc (fill color, else a light tint of c),
  *   fill ("solid", "gradient", "hatch"; true = "solid")
  *
- * Everything is saved in one step, together with erasing the sticky note.
+ * All parts are saved in one step. After that, the sticky note is erased.
  *
- * words.js is a separate feature: it marks words that the user has looked up.
+ * Two separate features: words.js marks words that the user has looked up, and
+ * youglish.js opens a word on YouGlish, to hear how it sounds.
  */
 var TEXT_TAG = "make-textbox";
 var DRAW_TAG = "make-drawing";
@@ -411,9 +412,8 @@ async function convert(id) {
 		let text = (note.annotationComment || "").trim();
 		if (!text) return;
 
-		// Let an open PDF tab finish showing the sticky note first. If the note is
-		// erased earlier than that, its icon stays on the screen until the tab is reopened.
-		await Zotero.Promise.delay(800);
+		// Let an open PDF tab finish showing the sticky note first
+		await Zotero.Promise.delay(300);
 		if (!await Zotero.Items.getAsync(id)) return;
 
 		let old = JSON.parse(note.annotationPosition);
@@ -443,8 +443,11 @@ async function convert(id) {
 		// All or nothing: if anything fails, the sticky note stays
 		await Zotero.DB.executeTransaction(async () => {
 			for (let item of items) await item.save({ skipSelect: true });
-			await note.erase();
 		});
+		// Not in the same transaction: Zotero's reader would hear about the new
+		// annotations first, find the note already gone from its list, and then
+		// never remove the note's icon from the screen.
+		await note.eraseTx();
 	}
 	catch (e) {
 		Zotero.logError(e);
@@ -454,8 +457,11 @@ async function convert(id) {
 	}
 }
 
-function startup({ rootURI }) {
+function startup({ id, rootURI }) {
 	Services.scriptloader.loadSubScript(rootURI + "words.js");
+	Services.scriptloader.loadSubScript(rootURI + "youglish.js");
+	// Zotero removes these again when the plugin is turned off
+	YouGlish.register(id);
 	observerID = Zotero.Notifier.registerObserver({
 		notify(event, type, ids) {
 			if (type != "item") return;
