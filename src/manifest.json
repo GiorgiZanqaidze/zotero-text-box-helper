@@ -1,0 +1,16 @@
+{
+  "manifest_version": 2,
+  "name": "Text Box Helper",
+  "version": "1.2.1",
+  "description": "Lets an AI assistant add text boxes and drawings to PDFs: it turns sticky notes tagged 'make-textbox' or 'make-drawing' into real annotations. Sends nothing to the internet.",
+  "author": "Giorgi Zankaidze",
+  "homepage_url": "https://github.com/GiorgiZanqaidze/zotero-text-box-helper",
+  "applications": {
+    "zotero": {
+      "id": "text-box-helper@local.example",
+      "update_url": "https://raw.githubusercontent.com/GiorgiZanqaidze/zotero-text-box-helper/main/updates.json",
+      "strict_min_version": "7.0",
+      "strict_max_version": "10.*"
+    }
+  }
+}
