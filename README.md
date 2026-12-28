@@ -45,7 +45,7 @@ Right-click a word in a PDF and choose **Search “word” on YouGlish**. A smal
 2. In Zotero, open **Tools → Plugins**.
 3. Click the gear and choose **Install Plugin From File…**
 
-It is marked as compatible with Zotero 7 to 10. So far, text boxes and drawings have been used on Zotero 10 for Windows. *My words* has been tested with the PDF reader of Zotero 10.
+It is marked as compatible with Zotero 7 to 11. So far, it has been used on Zotero 10 for Windows, and its main features were tested on Zotero 11 for Windows.
 
 ## Use it with an AI assistant
 
