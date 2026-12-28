@@ -7,7 +7,7 @@ A small Zotero plugin that lets AI assistants add text boxes and drawings to PDF
 - `src/bootstrap.js`: text boxes, drawings, startup and shutdown. Plain JavaScript, no dependencies and no build step
 - `src/words.js`: "My words", which marks looked-up words everywhere in the PDF
 - `src/youglish.js`: right-click a word to search it on YouGlish. It uses the official `Zotero.Reader.registerEventListener`, and finds the word under the mouse with `MyWords.tokens`. Only in the menu, with no popup button: the owner asked for that. It opens a floating panel in the Zotero window (the reader's own iframe blocks all web pages)
-- `src/youglish.html`: the page in that panel. It holds the YouGlish widget in an iframe, because the widget URL (`emb=1`) redirects to the full site outside a frame. The word comes after the `#`: the `<browser>` can run in another process, where `contentDocument` is null
+- `src/youglish.html`: the page in that panel. It holds the YouGlish widget in an iframe, because the widget URL (`emb=1`) redirects to the full site outside a frame. The word comes after the `#`: the `<browser>` can run in another process, where `contentDocument` is null. Below 520px of height it loads the compact widget (no search box and title), and it limits the width so that the video doesn't push the captions out
 - `src/manifest.json`: plugin manifest
 - `updates.json`: update manifest that Zotero reads from the `main` branch
 - `test/test.js`: tests against a small fake Zotero

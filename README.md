@@ -37,7 +37,7 @@ The marks are only on your screen. They are not saved in the PDF or in your libr
 
 ## Hear a word
 
-Right-click a word in a PDF and choose **Search “word” on YouGlish**. A small [YouGlish](https://youglish.com) panel opens inside Zotero, where real people say the word in YouTube videos. Drag the panel by its blue bar. **Open in browser** shows the full page. To search for a short phrase, select it first and right-click the selection.
+Right-click a word in a PDF and choose **Search “word” on YouGlish**. A small [YouGlish](https://youglish.com) panel opens inside Zotero, where real people say the word in YouTube videos. Drag the panel by its blue bar, or pull an edge or a corner to resize it. Zotero remembers its size and place. **Open in browser** shows the full page. To search for a short phrase, select it first and right-click the selection.
 
 ## Install
 

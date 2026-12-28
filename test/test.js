@@ -198,6 +198,18 @@ function testYouGlish(youglish) {
 	items[0].onCommand();
 	assert.deepEqual(launched, ["https://youglish.com/pronounce/strive/english"]);
 	youglish.show = show;
+
+	// The panel can be moved and resized, but not lost
+	let win = { innerWidth: 1200, innerHeight: 800 }, rect = { left: 700, top: 150, width: 440, height: 600 };
+	let drag = (...args) => ({ ...youglish.fit(youglish.dragged(rect, ...args), win) });
+	assert.deepEqual(drag("", -100, 20), { ...rect, left: 600, top: 170 });
+	assert.deepEqual(drag("", 5000, 5000), { ...rect, left: 760, top: 200 });
+	assert.deepEqual(drag("se", 30, -100), { ...rect, width: 470, height: 500 });
+	assert.deepEqual(drag("nw", 5000, 5000), { left: 840, top: 350, width: 300, height: 400 });
+	assert.deepEqual(drag("nw", -5000, 0), { ...rect, left: 0, width: 1140 });
+	assert.deepEqual({ ...youglish.savedRect(win) }, { left: 736, top: 176, width: 440, height: 600 });
+	prefs[youglish.PREF] = JSON.stringify(rect);
+	assert.deepEqual({ ...youglish.savedRect(win) }, rect);
 	assert.equal(menu(100 + 25, 40 + 10 + 300).length, 0);
 	view._selectionRanges = [{ collapsed: false, text: "strive hard", position: { pageIndex: 0, rects: [[15, 700, 70, 710]] } }];
 	assert.deepEqual(menu(100 + 25, 40 + 10 + 95).map(i => i.label), ["Search “strive hard” on YouGlish"]);
