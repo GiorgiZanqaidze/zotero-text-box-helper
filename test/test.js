@@ -158,7 +158,7 @@ async function testWords(words) {
 	assert.equal(words.enabled, true);
 }
 
-function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
+async function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 	assert.equal(YouGlish.accept(" “Trade-offs”, "), "Trade-offs");
 	assert.equal(YouGlish.accept("lags\nbehind"), "lags behind");
 	assert.equal(YouGlish.accept("this selection has many more words than one search needs"), "");
@@ -166,7 +166,7 @@ function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 	assert.equal(YouGlish.url("lags behind?"), "https://youglish.com/pronounce/lags%20behind%3F/english");
 
 	assert.deepEqual(listeners.map(l => l.type),
-		["renderToolbar", "createViewContextMenu", "createAnnotationContextMenu"]);
+		["createViewContextMenu", "createAnnotationContextMenu"]);
 	assert.ok(listeners.every(l => l.id == "test-id"));
 	let page = {
 		id: 1,
@@ -177,17 +177,18 @@ function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 		_iframe: { getBoundingClientRect: () => ({ left: 100, top: 40, width: 500, height: 900 }) },
 		_pages: [{ originalPage: page }],
 		_pdfPages: { 0: { chars: letters("we strive hard") } },
+		_pageLabels: { 0: "10" },
 		_selectionRanges: [],
 	};
 	let reader = { type: "pdf", itemID: 1, _window: "win", _internalReader: { _primaryView: view } };
 	let menu = (x, y) => {
 		let items = [];
-		listeners[1].handler({ reader, params: { x, y }, append: item => items.push(item) });
+		listeners[0].handler({ reader, params: { x, y }, append: item => items.push(item) });
 		return items;
 	};
 
 	// A fake panel that only writes down what it is told
-	let pages = {}, said = [], visible = "";
+	let pages = {}, visible = "";
 	let panel = Lookup.panel;
 	let real = { showTab: panel.onTab };
 	YouGlish.allowSound = () => {};
@@ -199,7 +200,25 @@ function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 	};
 	panel.show = (win, id) => { visible = id; };
 	panel.hide = () => { visible = ""; };
-	panel.say = (win, text) => said.push(text);
+
+	// A fake Claude Desktop
+	let opened = [], installed = true, copied = "", pasted = [], canPaste = true, notes = [];
+	context.Zotero.isWin = true;
+	context.Components = {
+		interfaces: { nsIHandlerInfo: { useSystemDefault: 4 } },
+		classes: { "@mozilla.org/uriloader/external-protocol-service;1": { getService: () => ({
+			getProtocolHandlerInfoFromOS(scheme, found) {
+				assert.equal(scheme, "claude");
+				found.value = installed;
+				return { launchWithURI(uri) { assert.equal(this.preferredAction, 4); opened.push(decodeURIComponent(uri)); } };
+			},
+		}) } },
+	};
+	context.Zotero.Utilities = { Internal: { copyTextToClipboard: text => { copied = text; }, getClipboard: () => copied } };
+	ClaudeChat.say = text => notes.push(text);
+	let realPaste = ClaudeChat.paste;
+	ClaudeChat.paste = async () => { if (canPaste) pasted.push(copied); return canPaste; };
+	let settle = () => new Promise(resolve => setTimeout(resolve, 5));
 
 	// Right-click: nothing opens before the click
 	let items = menu(100 + 25, 40 + 10 + 95);
@@ -212,8 +231,10 @@ function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 	assert.equal(pages.youglish.uri, "root/youglish.html#strive");
 	assert.equal(pages.youglish.outside, "https://youglish.com/pronounce/strive/english");
 	items[2].onCommand();
-	assert.ok(pages.claude.uri.startsWith("https://claude.ai/new?q=What does “strive” mean here?"));
-	assert.ok(pages.claude.uri.includes("The sentence: “we strive hard”"));
+	// No saved chat: a new chat, and the link brings the question
+	assert.deepEqual(opened, ["claude://claude.ai/new?q=What does “strive” mean here? Explain it shortly, in simple words.\n"
+		+ "The sentence: “we strive hard”"]);
+	assert.deepEqual([copied, pages.claude], ["", undefined]);
 	assert.equal(menu(100 + 25, 40 + 10 + 300).length, 0);
 
 	// Keys
@@ -259,52 +280,64 @@ function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 	assert.equal(press("g"), false);
 	delete prefs[Lookup.PREF_KEYS];
 
-	// Tabs show the same word. An open chat stays open, and gets the question.
+	// Tabs show the same word
 	real.showTab("win", "youglish");
 	assert.equal(pages.youglish.about, "strive hard");
-	assert.equal(ClaudeChat.inChat("https://claude.ai/new?q=a"), false);
-	assert.equal(ClaudeChat.inChat("https://claude.ai/login?a=b"), false);
-	assert.equal(ClaudeChat.inChat("https://claude.ai/"), false);
-	assert.equal(ClaudeChat.inChat("https://claude.ai/chat/123"), true);
-	let chat = pages.claude = { about: "old", browser: { currentURI: { spec: "https://claude.ai/chat/123" } } };
-	real.showTab("win", "claude");
-	assert.equal(visible, "claude");
-	assert.equal(said.length, 0);
-	let asked = [];
-	ClaudeChat.ask = (win, browser, lookup) => { asked.push(lookup.text); return "note"; };
-	press("c");
-	assert.equal(pages.claude, chat);
-	assert.deepEqual([asked, said], [["strive hard"], ["note"]]);
 
-	// Claude Desktop: only a link of a chat is accepted
-	let id = "0f8fad5b-d9cb-469f-a165-70867728950e";
-	for (let link of [`https://claude.ai/chat/${id}`, ` ${id}\n`, `https://claude.ai/chat/${id}?a=b#c`, `claude://claude.ai/chat/${id}`]) {
-		assert.equal(ClaudeChat.desktopLink(link), `claude://claude.ai/chat/${id}`);
+	// Only a link of a Claude chat is accepted
+	let id = "0f8fad5b-d9cb-469f-a165-70867728950e", chat = `claude://claude.ai/chat/${id}`;
+	for (let link of [`https://claude.ai/chat/${id}`, ` ${id}\n`, `https://claude.ai/chat/${id}?a=b#c`, chat]) {
+		assert.equal(ClaudeChat.link(link), chat);
 	}
-	for (let link of ["", null, "hello", "https://claude.ai/new", "https://claude.ai/", "https://evil.example/chat/1",
-		"https://claude.ai.evil.example/chat/1", "javascript:alert(1)", 'https://claude.ai/chat/1" & calc']) {
-		assert.equal(ClaudeChat.desktopLink(link), "");
+	for (let link of ["", null, "hello", "https://claude.ai/new", "https://claude.ai/login", "https://claude.ai/",
+		"https://evil.example/chat/1", "https://claude.ai.evil.example/chat/1", "javascript:alert(1)",
+		'https://claude.ai/chat/1" & calc']) {
+		assert.equal(ClaudeChat.link(link), "");
 	}
-	let copied = "";
-	context.Zotero.Utilities = { Internal: { copyTextToClipboard: text => { copied = text; }, getClipboard: () => copied } };
-	prefs[ClaudeChat.PREF_CHAT] = `https://claude.ai/chat/${id}`;
+
+	// The saved chat opens, and the question is pasted
+	context.Zotero.Items.get = () => ({ getField: () => "My Book" });
+	prefs[ClaudeChat.PREF_CHAT] = chat;
+	opened = [];
 	visible = "";
+	assert.equal(press("c"), true);
+	await settle();
+	assert.deepEqual([opened, visible, notes], [[chat], "", []]);
+	assert.deepEqual(pasted, ["What does “strive hard” mean here? Explain it shortly, in simple words.\n"
+		+ "The sentence: “we strive hard”\nFrom: My Book, page 10"]);
+	// If that fails, the user is told to paste
+	canPaste = false;
 	press("c");
-	assert.deepEqual(launched, [`claude://claude.ai/chat/${id}`]);
-	assert.ok(copied.startsWith("What does “strive hard” mean here?"));
-	assert.equal(visible, "");
-	// The toolbar button only opens the chat
-	copied = "mine";
-	Lookup.toggleClaude("win");
-	assert.equal(launched.length, 2);
-	assert.equal(copied, "mine");
-	// Claude Desktop is not installed: the panel
-	let launch = context.Zotero.launchURL;
-	context.Zotero.launchURL = () => { throw new Error("Handler not found"); };
+	await settle();
+	assert.equal(notes.length, 1);
+	// Claude Desktop is not installed: the browser
+	installed = false;
 	press("c");
-	assert.equal(visible, "claude");
-	assert.equal(asked.length, 2);
-	context.Zotero.launchURL = launch;
+	await settle();
+	assert.deepEqual(launched, [`https://claude.ai/chat/${id}`]);
+	assert.equal(notes.length, 2);
+	installed = true;
+	launched.length = 0;
+
+	// Pasting: only into Claude, and only when no other key is held
+	let active, held, pressed, closed;
+	ClaudeChat.windows = () => ({
+		claudeIsActive: () => active.length > 1 ? active.shift() : active[0],
+		keyIsHeld: () => held-- > 0,
+		pressCtrlV: () => { pressed++; },
+		close: () => { closed++; },
+	});
+	for (let [when, keys, result] of [
+		[[false, false, true], 2, true], [[false], 0, false],
+		// The user went to another window
+		[[true, false], 0, false],
+		[[true], 100, false],
+	]) {
+		[active, held, pressed, closed] = [when, keys, 0, 0];
+		assert.equal(await realPaste.call(ClaudeChat), result);
+		assert.deepEqual([pressed, closed], [result ? 1 : 0, 1]);
+	}
+
 	// The menu item
 	let answer = "nonsense", alerts = 0, offered;
 	context.Services.prompt = {
@@ -313,14 +346,13 @@ function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 	};
 	copied = id;
 	ClaudeChat.chooseChat("win");
-	assert.deepEqual([offered, alerts, prefs[ClaudeChat.PREF_CHAT]], [id, 1, `https://claude.ai/chat/${id}`]);
-	answer = id;
-	ClaudeChat.chooseChat("win");
-	assert.equal(prefs[ClaudeChat.PREF_CHAT], `claude://claude.ai/chat/${id}`);
+	assert.deepEqual([offered, alerts, prefs[ClaudeChat.PREF_CHAT]], [id, 1, chat]);
 	answer = "";
 	ClaudeChat.chooseChat("win");
 	assert.equal(prefs[ClaudeChat.PREF_CHAT], "");
-	launched.length = 0;
+	answer = id;
+	ClaudeChat.chooseChat("win");
+	assert.equal(prefs[ClaudeChat.PREF_CHAT], chat);
 
 	// If the panel can't open, the word opens in the browser
 	panel.load = () => { throw new Error("no panel"); };
@@ -429,7 +461,7 @@ async function testUpdate(updater) {
 	}
 
 	await testWords(context.MyWords);
-	testLookup(context);
+	await testLookup(context);
 	await testUpdate(context.Updater);
 
 	context.shutdown();

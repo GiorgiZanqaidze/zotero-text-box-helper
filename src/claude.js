@@ -1,93 +1,168 @@
-/* Claude: a chat with Claude (claude.ai) next to the book.
+/* Claude: ask about a word in the Claude Desktop app.
  *
- * lookup.js shows it in the panel. The button in the reader's toolbar shows and hides it.
+ * The user saves the link of one chat (Tools menu). Then a question goes into the text
+ * box of that chat: a link can open a chat but can't bring text with it, so the question
+ * is copied, and on Windows also pasted. Without a saved chat it is a new chat.
  *
- * It is the normal claude.ai page, where the user signs in. This plugin does not see
- * the chat or the password, and it needs no API key. The user sends every question.
- *
- * Or the user saves the link of one chat (Tools menu). Then Claude Desktop opens that
- * chat, and the question is copied, because such a link can't bring text with it.
+ * The user reads and sends every question. This plugin does not see the chat, and it
+ * needs no API key.
  */
 var ClaudeChat = {
 	id: "claude",
-	title: "Claude",
 	key: "c",
-	color: "#3d3d3a",
-	// Esc stops an answer there
-	ownsEsc: true,
-	HOME: "https://claude.ai/new",
 	PREF_CHAT: "textBoxHelper.claudeChat",
+	// How long Claude needs to show the chat, in milliseconds
+	PREF_WAIT: "textBoxHelper.claudeWait",
 	menus: new Map(),
 
 	label(text) {
 		return `Ask Claude about “${text}”`;
 	},
 
-	question({ text, sentence, title }) {
-		let lines = [`What does “${text}” mean here? Explain it shortly, in simple words.`];
+	question({ text, sentence, title, page }) {
+		let lines = [text.split(" ").length > 6
+			? `Explain this in simple words: “${text}”`
+			: `What does “${text}” mean here? Explain it shortly, in simple words.`];
 		if (sentence) lines.push(`The sentence: “${sentence}”`);
-		if (title) lines.push(`I am reading: ${title}`);
-		return lines;
+		if (title) lines.push(`From: ${title}${page ? `, page ${page}` : ""}`);
+		return lines.join("\n");
 	},
 
-	// A new chat, with the question in the text box
-	open(lookup) {
-		let url = this.HOME + "?q=" + encodeURIComponent(this.question(lookup).join("\n\n"));
-		return { uri: url, outside: url };
-	},
-
-	// Is a chat open at this address? Then a new question belongs to it.
-	inChat(address) {
-		return /^https:\/\/claude\.ai\/(?!new\b|login|logout|magic|onboarding|$)/.test(address || "");
-	},
-
-	// Writes the question into the text box of the open chat, if the cursor is there.
-	// It is also copied, so that the user can paste it.
-	ask(win, browser, lookup) {
-		let text = this.question(lookup).join(" ");
-		Zotero.Utilities.Internal.copyTextToClipboard(text);
-		browser.focus();
-		win.windowUtils.sendContentCommandEvent("insertText", null, text);
-		return "If the question is not in the text box, click there and press Ctrl+V.";
-	},
-
-	// ---- Claude Desktop ----
-
-	// A link or an ID that the user pasted -> a link for Claude Desktop, or ""
-	desktopLink(text) {
-		text = (text || "").trim();
-		if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(text)) text = "https://claude.ai/chat/" + text;
-		let path = /^(?:https|claude):\/\/claude\.ai\/([\w/-]+)(?:[?#].*)?$/.exec(text)?.[1];
-		return path && this.inChat("https://claude.ai/" + path) ? "claude://claude.ai/" + path : "";
-	},
-
-	// Opens the saved chat and copies the question. Returns false if no chat is saved
-	// or Claude Desktop is not installed.
-	toDesktop(lookup) {
-		let link = this.desktopLink(Zotero.Prefs.get(this.PREF_CHAT));
-		if (!link) return false;
-		if (lookup) Zotero.Utilities.Internal.copyTextToClipboard(this.question(lookup).join("\n"));
+	// Opens the chat, with the question if there is one
+	async ask(lookup) {
+		let chat = this.link(Zotero.Prefs.get(this.PREF_CHAT));
+		let question = lookup ? this.question(lookup) : "";
+		if (!chat) {
+			this.launch("claude://claude.ai/new" + (question ? "?q=" + encodeURIComponent(question) : ""));
+			return;
+		}
+		if (question) Zotero.Utilities.Internal.copyTextToClipboard(question);
+		let opened = this.launch(chat);
+		if (!question) return;
+		let pasted = false;
 		try {
-			Zotero.launchURL(link);
-			return true;
+			pasted = opened && Zotero.isWin && await this.paste();
 		}
 		catch (e) {
 			Zotero.logError(e);
+		}
+		if (!pasted) this.say("Your question is copied. Press Ctrl+V in the chat.");
+	},
+
+	// Opens a link of ours without Zotero's question "Open the claude link with Claude?".
+	// Other links still ask. Returns false if it opened in the browser instead.
+	launch(link) {
+		let { classes, interfaces } = Components;
+		let service = classes["@mozilla.org/uriloader/external-protocol-service;1"]
+			.getService(interfaces.nsIExternalProtocolService);
+		let found = {};
+		let handler = service.getProtocolHandlerInfoFromOS("claude", found);
+		if (!found.value) {
+			// Claude Desktop is not installed
+			Zotero.launchURL(link.replace(/^claude:/, "https:"));
 			return false;
 		}
+		handler.preferredAction = interfaces.nsIHandlerInfo.useSystemDefault;
+		handler.launchWithURI(Services.io.newURI(link), null);
+		return true;
 	},
+
+	// A link or an ID that the user pasted -> a link for Claude Desktop, or ""
+	link(text) {
+		text = (text || "").trim();
+		if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(text)) text = "https://claude.ai/chat/" + text;
+		let path = /^(?:https|claude):\/\/claude\.ai\/([\w/-]+)(?:[?#].*)?$/.exec(text)?.[1];
+		return path && !/^(new|login|logout|magic|onboarding)\b/.test(path) ? "claude://claude.ai/" + path : "";
+	},
+
+	say(text) {
+		let message = new Zotero.ProgressWindow({ closeOnClick: true });
+		message.changeHeadline("Claude");
+		message.addDescription(text);
+		message.show();
+		message.startCloseTimer(6000);
+	},
+
+	// ---- Paste (Windows) ----
+
+	// Waits until Claude is the active window, then presses Ctrl+V. Never presses Enter.
+	async paste() {
+		let windows = this.windows();
+		try {
+			for (let i = 0; !windows.claudeIsActive(); i++) {
+				if (i == 40) return false;
+				await Zotero.Promise.delay(150);
+			}
+			let wait = Zotero.Prefs.get(this.PREF_WAIT);
+			await Zotero.Promise.delay(Number.isFinite(wait) ? wait : 1500);
+			for (let i = 0; windows.keyIsHeld(); i++) {
+				if (i == 20) return false;
+				await Zotero.Promise.delay(100);
+			}
+			// The user may have gone to another window meanwhile
+			if (!windows.claudeIsActive()) return false;
+			windows.pressCtrlV();
+			return true;
+		}
+		finally {
+			windows.close();
+		}
+	},
+
+	windows() {
+		let { ctypes } = ChromeUtils.importESModule("resource://gre/modules/ctypes.sys.mjs");
+		let user32 = ctypes.open("user32.dll"), kernel32 = ctypes.open("kernel32.dll");
+		let { winapi_abi: abi, voidptr_t: HANDLE, uint32_t: DWORD, int: BOOL, uint8_t: BYTE } = ctypes;
+		let getForegroundWindow = user32.declare("GetForegroundWindow", abi, HANDLE);
+		let getProcessID = user32.declare("GetWindowThreadProcessId", abi, DWORD, HANDLE, DWORD.ptr);
+		let getKeyState = user32.declare("GetAsyncKeyState", abi, ctypes.int16_t, ctypes.int);
+		let keyEvent = user32.declare("keybd_event", abi, ctypes.void_t, BYTE, BYTE, DWORD, ctypes.uintptr_t);
+		let openProcess = kernel32.declare("OpenProcess", abi, HANDLE, DWORD, BOOL, DWORD);
+		let getProcessPath = kernel32.declare("QueryFullProcessImageNameW", abi, BOOL, HANDLE, DWORD, ctypes.char16_t.ptr, DWORD.ptr);
+		let closeHandle = kernel32.declare("CloseHandle", abi, BOOL, HANDLE);
+		// The key and its place on the keyboard
+		const CTRL = [0x11, 0x1D], V = [0x56, 0x2F], KEY_UP = 2, QUERY_LIMITED_INFORMATION = 0x1000;
+		return {
+			claudeIsActive() {
+				let window = getForegroundWindow();
+				if (window.isNull()) return false;
+				let id = DWORD(0);
+				getProcessID(window, id.address());
+				let process = openProcess(QUERY_LIMITED_INFORMATION, 0, id.value);
+				if (process.isNull()) return false;
+				let path = ctypes.char16_t.array(1024)(), size = DWORD(1024);
+				let ok = getProcessPath(process, 0, path, size.address());
+				closeHandle(process);
+				return !!ok && /\\claude\.exe$/i.test(path.readString());
+			},
+			// Shift, Ctrl, Alt or a Windows key would change what Ctrl+V does
+			keyIsHeld: () => [0x10, 0x11, 0x12, 0x5B, 0x5C].some(key => getKeyState(key) < 0),
+			pressCtrlV() {
+				keyEvent(...CTRL, 0, 0);
+				keyEvent(...V, 0, 0);
+				keyEvent(...V, KEY_UP, 0);
+				keyEvent(...CTRL, KEY_UP, 0);
+			},
+			close() {
+				user32.close();
+				kernel32.close();
+			},
+		};
+	},
+
+	// ---- Menu ----
 
 	chooseChat(win) {
 		let title = "Claude chat for your questions";
 		let saved = Zotero.Prefs.get(this.PREF_CHAT) || "";
 		let copied = Zotero.Utilities.Internal.getClipboard("text/plain") || "";
-		let input = { value: this.desktopLink(copied) ? copied.trim() : saved };
+		let input = { value: this.link(copied) ? copied.trim() : saved };
 		let ok = Services.prompt.prompt(win, title,
-			"Paste the link of a Claude chat. The key C then opens it in Claude Desktop, "
-			+ "with your question copied: press Ctrl+V and Enter there.\n\n"
-			+ "Leave it empty to use the Claude panel in Zotero.", input, null, {});
+			"Paste the link of a Claude chat. The key C then writes your question in this chat, "
+			+ "in Claude Desktop. You read it and press Enter.\n\n"
+			+ "Leave it empty to ask every question in a new chat.", input, null, {});
 		if (!ok) return;
-		let link = this.desktopLink(input.value);
+		let link = this.link(input.value);
 		if (input.value.trim() && !link) {
 			Services.prompt.alert(win, title, "This is not a link of a Claude chat. It looks like this: https://claude.ai/chat/...");
 			return;
@@ -109,39 +184,5 @@ var ClaudeChat = {
 	removeMenu(win) {
 		this.menus.get(win)?.remove();
 		this.menus.delete(win);
-	},
-
-	// ---- Button in the toolbar ----
-
-	register(pluginID) {
-		Zotero.Reader.registerEventListener("renderToolbar", ({ reader, doc, append }) => {
-			append(this.button(reader, doc));
-		}, pluginID);
-		// PDFs that are already open have drawn their toolbar before
-		for (let reader of Zotero.Reader._readers) {
-			let doc = reader._iframeWindow?.document;
-			let place = doc?.querySelector(".toolbar .custom-sections");
-			if (!place || doc.querySelector(".tbh-claude")) continue;
-			let section = doc.createElement("div");
-			section.className = "section";
-			section.append(this.button(reader, doc));
-			place.append(section);
-		}
-	},
-
-	stop() {
-		for (let reader of Zotero.Reader._readers) {
-			reader._iframeWindow?.document?.querySelector(".tbh-claude")?.remove();
-		}
-	},
-
-	button(reader, doc) {
-		let button = doc.createElement("button");
-		button.className = "toolbar-button tbh-claude";
-		button.textContent = "Claude";
-		button.title = "Show or hide the chat with Claude";
-		button.style.cssText = "width:auto;padding:0 8px;font-size:13px;";
-		button.addEventListener("click", () => Lookup.toggleClaude(Lookup.window(reader)));
-		return button;
 	},
 };

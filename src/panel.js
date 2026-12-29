@@ -6,7 +6,6 @@
 var WebPanel = class {
 	// tabs: { id, title, color, key, stops }. stops: its page is closed when it is not
 	// visible, so that a video does not play on.
-	// ownsEsc: its page uses Esc itself.
 	// onTab(win, id): the user clicked a tab. onHide(win): the panel was closed
 	constructor({ pref, width, height, minWidth, minHeight, tabs, onTab, onHide }) {
 		Object.assign(this, { pref, width, height, minWidth, minHeight, tabs, onTab, onHide });
@@ -55,7 +54,6 @@ var WebPanel = class {
 		let panel = this.get(win);
 		panel.active = id;
 		panel.box.style.display = "flex";
-		panel.note.style.display = "none";
 		for (let tab of this.tabs) {
 			let on = tab.id == id;
 			let style = panel.buttons.get(tab.id).style;
@@ -80,17 +78,6 @@ var WebPanel = class {
 		if (!tab.stops) return;
 		panel.loaded.get(tab.id)?.browser.remove();
 		panel.loaded.delete(tab.id);
-	}
-
-	// A short message under the bar
-	say(win, text) {
-		let { note } = this.get(win);
-		note.textContent = text;
-		note.style.display = "block";
-		win.clearTimeout(this.noteTimer);
-		this.noteTimer = win.setTimeout(() => {
-			note.style.display = "none";
-		}, 8000);
 	}
 
 	closeAll() {
@@ -137,9 +124,8 @@ var WebPanel = class {
 			+ "color:#fff;font:13px sans-serif;cursor:move;user-select:none;");
 		let buttonCSS = "appearance:none;min-width:0;margin:0 3px 0 0;padding:4px 9px;border:0;border-radius:5px;"
 			+ "background:transparent;color:#fff;font:600 13px sans-serif;cursor:pointer;white-space:nowrap;";
-		let note = html("div", "display:none;flex:none;padding:6px 12px;background:#fff4d6;color:#4a3a00;font:12px sans-serif;");
 		let pages = html("div", "flex:1;min-height:0;display:flex;flex-direction:column;");
-		let panel = { box, bar, note, pages, buttons: new Map(), loaded: new Map(), active: "" };
+		let panel = { box, bar, pages, buttons: new Map(), loaded: new Map(), active: "" };
 
 		for (let tab of this.tabs) {
 			let button = html("button", buttonCSS, tab.title);
@@ -156,9 +142,9 @@ var WebPanel = class {
 		close.title = "Close (Esc)";
 		close.addEventListener("click", () => this.hide(win));
 		bar.append(outside, close);
-		box.append(bar, note, pages);
+		box.append(bar, pages);
 		box.addEventListener("keydown", (event) => {
-			if (event.key == "Escape" && !this.tabs.find(tab => tab.id == panel.active)?.ownsEsc) this.hide(win);
+			if (event.key == "Escape") this.hide(win);
 		});
 
 		this.makeDraggable(win, panel, bar, "");

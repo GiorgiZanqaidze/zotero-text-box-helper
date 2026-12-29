@@ -22,8 +22,8 @@
  * All parts are saved in one step. After that, the sticky note is erased.
  *
  * Two separate features: words.js marks words that the user has looked up, and
- * lookup.js opens a word on Google (google.js), YouGlish (youglish.js) or in a chat
- * with Claude (claude.js), all in one panel (panel.js).
+ * lookup.js opens a word on Google (google.js) or YouGlish (youglish.js) in a panel
+ * (panel.js), or asks about it in Claude Desktop (claude.js).
  */
 var TEXT_TAG = "make-textbox";
 var DRAW_TAG = "make-drawing";
@@ -479,7 +479,6 @@ function startup({ id, rootURI }) {
 	// Zotero removes these again when the plugin is turned off
 	Updater.id = id;
 	YouGlish.page = rootURI + "youglish.html";
-	ClaudeChat.register(id);
 	Lookup.register(id);
 	Lookup.start();
 	observerID = Zotero.Notifier.registerObserver({
@@ -499,7 +498,6 @@ function shutdown() {
 	if (observerID) Zotero.Notifier.unregisterObserver(observerID);
 	observerID = null;
 	MyWords.stop();
-	ClaudeChat.stop();
 	Lookup.stop();
 	for (let win of [...MyWords.menus.keys()]) onMainWindowUnload({ window: win });
 }
