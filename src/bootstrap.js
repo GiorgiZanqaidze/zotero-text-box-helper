@@ -479,7 +479,7 @@ function startup({ id, rootURI }) {
 			MyWords.reset();
 		},
 	}, ["item"], "text-box-helper");
-	for (let win of Zotero.getMainWindows()) MyWords.addMenu(win);
+	for (let win of Zotero.getMainWindows()) onMainWindowLoad({ window: win });
 	MyWords.start();
 }
 
@@ -489,15 +489,17 @@ function shutdown() {
 	MyWords.stop();
 	ClaudeChat.stop();
 	Lookup.stop();
-	for (let win of [...MyWords.menus.keys()]) MyWords.removeMenu(win);
+	for (let win of [...MyWords.menus.keys()]) onMainWindowUnload({ window: win });
 }
 
 function onMainWindowLoad({ window }) {
 	MyWords.addMenu(window);
+	ClaudeChat.addMenu(window);
 }
 
 function onMainWindowUnload({ window }) {
 	MyWords.removeMenu(window);
+	ClaudeChat.removeMenu(window);
 }
 
 function install() {}

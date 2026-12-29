@@ -60,6 +60,8 @@ The keys do nothing while you type. With a non-Latin keyboard layout, the place 
 
 **Claude:** the **Claude** button in the toolbar shows and hides the chat. It is the normal claude.ai page. You sign in with your own account, and you need no API key. If signing in with Google does not work in the panel, use your email. A question about a word is written into the open chat, or into a new one. Check it, then send it.
 
+**Claude Desktop:** to ask in one chat of the Claude app instead, copy the link of that chat, choose **Tools → Set My Claude Chat…** and paste it. Now **C** opens that chat in Claude Desktop with your question copied: press Ctrl+V and Enter. Leave the box empty to go back to the panel.
+
 ## Install
 
 1. Download `text-box-helper.xpi` from the [latest release](https://github.com/GiorgiZanqaidze/zotero-text-box-helper/releases/latest). In Firefox, right-click the link and choose **Save Link As**.
