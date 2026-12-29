@@ -115,7 +115,7 @@ async function testWords(words) {
 	}
 	assert.notEqual(words.stem("stride"), words.stem("strive"));
 	assert.notEqual(words.stem("process"), words.stem("proces"));
-	assert.equal(words.stem("წესები"), "წესები");
+	assert.equal(words.stem("κανόνες"), "κανόνες");
 
 	let parse = (text, comment) => plain(words.parse(text, comment));
 	assert.deepEqual(parse("strive", "strive: to try hard"), [{ term: "strive", meaning: "to try hard" }]);
@@ -141,7 +141,7 @@ async function testWords(words) {
 		return words.find(vocabulary, words.tokens(letters(text)), 0);
 	};
 	let found = await search(
-		[annotation("lags behind", "ჩამორჩენა"), annotation("trade-off", "კომპრომისი"), annotation("elucidate", "explain")],
+		[annotation("lags behind", "to be slower than the others"), annotation("trade-off", "giving up one thing to get another"), annotation("elucidate", "explain")],
 		"We were lagging behind. Trade-offs! One trade-\noff to eluci-\ndate. Behind lags nothing."
 	);
 	assert.deepEqual(found.map(f => f.entry.term), ["lags behind", "trade-off", "trade-off", "elucidate"]);
