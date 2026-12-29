@@ -1,0 +1,50 @@
+# Makes a release when a new version reaches main.
+# The version is the one in src/manifest.json. If it is already released, nothing happens.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Is this version new?
+        id: version
+        run: |
+          version=$(node -p "require('./src/manifest.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "v$version is already released"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check
+        if: steps.version.outputs.new
+        run: |
+          node test/test.js
+          # Zotero finds the new version through updates.json
+          grep -q "\"version\": \"${{ steps.version.outputs.version }}\"" updates.json
+          grep -q "/v${{ steps.version.outputs.version }}/text-box-helper.xpi" updates.json
+
+      - name: Build
+        if: steps.version.outputs.new
+        run: cd src && zip -X ../text-box-helper.xpi *
+
+      - name: Release
+        if: steps.version.outputs.new
+        run: >
+          gh release create "v${{ steps.version.outputs.version }}" text-box-helper.xpi
+          --target "$GITHUB_SHA" --title "${{ steps.version.outputs.version }}" --generate-notes

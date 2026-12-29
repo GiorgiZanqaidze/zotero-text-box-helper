@@ -13,6 +13,7 @@ A small Zotero plugin that lets AI assistants add text boxes and drawings to PDF
 - `src/manifest.json`: plugin manifest
 - `updates.json`: update manifest that Zotero reads from the `main` branch
 - `test/test.js`: tests against a small fake Zotero
+- `.github/workflows/release.yml`: when a new version reaches `main`, GitHub tests it, builds the `.xpi` and makes the release. So a release is a merged pull request with a new version in `src/manifest.json` and `updates.json`. The owner merges it
 - `README.md`: for users. `AI-INSTRUCTIONS.md`: the note format, for AI assistants
 - `docs/examples.png`: preview of the shapes, drawn outside Zotero
 - `text-box-helper.xpi`: build output, ignored by git
