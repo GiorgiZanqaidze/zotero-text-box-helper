@@ -39,6 +39,10 @@ The marks are only on your screen. They are not saved in the PDF or in your libr
 
 Right-click a word in a PDF and choose **Search “word” on YouGlish**. A small [YouGlish](https://youglish.com) panel opens inside Zotero, where real people say the word in YouTube videos. Drag the panel by its blue bar, or pull an edge or a corner to resize it. Zotero remembers its size and place. **Open in browser** shows the full page. To search for a short phrase, select it first and right-click the selection.
 
+![A word in a PDF, and the YouGlish panel that says it](docs/youglish.png)
+
+*Preview, made outside Zotero. The video is covered here.*
+
 ## Ask Claude
 
 Click **Claude** in the toolbar of a PDF to show or hide a chat with [Claude](https://claude.ai) next to the book. Or right-click a word or a selected text and choose **Ask Claude about “word”**: a new chat opens with a question, the sentence and the title of the book. Check the question, then send it.
