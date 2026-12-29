@@ -27,6 +27,7 @@
  */
 var TEXT_TAG = "make-textbox";
 var DRAW_TAG = "make-drawing";
+var UPDATE_TAG = "update-plugin";
 var observerID = null;
 var busy = new Set();
 
@@ -408,6 +409,15 @@ async function convert(id) {
 		let note = await Zotero.Items.getAsync(id);
 		if (!note || note.deleted || !note.isAnnotation()) return;
 		if (note.annotationType != "note") return;
+		if (note.hasTag(UPDATE_TAG)) {
+			// Only from the user's own library, not from a shared group
+			if (note.libraryID != Zotero.Libraries.userLibraryID) return;
+			await Zotero.Promise.delay(300);
+			await note.eraseTx();
+			// Not awaited: the update stops this version of the plugin
+			Updater.run();
+			return;
+		}
 		let isText = note.hasTag(TEXT_TAG);
 		if (!isText && !note.hasTag(DRAW_TAG)) return;
 		let text = (note.annotationComment || "").trim();
@@ -465,7 +475,9 @@ function startup({ id, rootURI }) {
 	Services.scriptloader.loadSubScript(rootURI + "claude.js");
 	Services.scriptloader.loadSubScript(rootURI + "google.js");
 	Services.scriptloader.loadSubScript(rootURI + "lookup.js");
+	Services.scriptloader.loadSubScript(rootURI + "update.js");
 	// Zotero removes these again when the plugin is turned off
+	Updater.id = id;
 	YouGlish.page = rootURI + "youglish.html";
 	ClaudeChat.register(id);
 	Lookup.register(id);
@@ -495,11 +507,13 @@ function shutdown() {
 function onMainWindowLoad({ window }) {
 	MyWords.addMenu(window);
 	ClaudeChat.addMenu(window);
+	Updater.addMenu(window);
 }
 
 function onMainWindowUnload({ window }) {
 	MyWords.removeMenu(window);
 	ClaudeChat.removeMenu(window);
+	Updater.removeMenu(window);
 }
 
 function install() {}

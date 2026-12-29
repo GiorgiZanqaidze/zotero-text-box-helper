@@ -9,6 +9,7 @@ A small Zotero plugin that lets AI assistants add text boxes and drawings to PDF
 - `src/lookup.js`: look up a word with G (Google), Y (YouGlish) or C (Claude), or from the right-click menu. Finds the selected text or the word under the mouse, and its sentence. No popup button: the owner asked for that. The keys listen in the reader's windows, never while typing. Zotero itself uses H, S and (while reading aloud) U
 - `src/panel.js`: `WebPanel`, one floating panel with a tab for each service, in the Zotero window (the reader's own iframe blocks all web pages)
 - `src/google.js`, `src/youglish.js`, `src/claude.js`: the three services: title, key, color and address. No API key for Claude: the owner does not want paid API use. If a chat is open, the question is written into it with `sendContentCommandEvent("insertText")`, so the reading chat is not lost. If the user saved a chat link (pref `textBoxHelper.claudeChat`), it opens in Claude Desktop with `claude://claude.ai/chat/<id>` and the question is copied: only `claude://claude.ai/new` takes a `q`
+- `src/update.js`: updates this plugin on request, from the Tools menu or with a sticky note tagged `update-plugin`. Nothing may run after `install()`, because Zotero stops the old version there
 - `src/youglish.html`: the page in the YouGlish tab. It holds the YouGlish widget in an iframe, because the widget URL (`emb=1`) redirects to the full site outside a frame. The word comes after the `#`: the `<browser>` can run in another process, where `contentDocument` is null. Below 520px of height it loads the compact widget (no search box and title), and it limits the width so that the video doesn't push the captions out
 - `src/manifest.json`: plugin manifest
 - `updates.json`: update manifest that Zotero reads from the `main` branch
@@ -22,7 +23,7 @@ A small Zotero plugin that lets AI assistants add text boxes and drawings to PDF
 
 ```bash
 node test/test.js
-cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js panel.js youglish.js youglish.html claude.js google.js lookup.js icon48.png icon96.png
+cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js panel.js youglish.js youglish.html claude.js google.js lookup.js update.js icon48.png icon96.png
 ```
 
 On Windows without `zip`, use any tool that puts all these files at the top level of the archive. The `.xpi` is a normal zip file.

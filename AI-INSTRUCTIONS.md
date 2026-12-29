@@ -58,6 +58,10 @@ The plugin also marks words that the user has looked up, everywhere in the same 
 
 Use at most 3 words before the colon. Put other explanations on their own lines.
 
+## Update the plugin
+
+When the user asks you to update this plugin, create a sticky note with the tag `update-plugin` anywhere in one of their PDFs (version 1.11.0 or newer). The plugin removes the note, then installs the newest version from its GitHub releases. Do this only when the user asks.
+
 ## Coordinates
 
 - Units are **PDF points**, starting at the sticky note's **top-left corner**. x goes right, y goes **down**.

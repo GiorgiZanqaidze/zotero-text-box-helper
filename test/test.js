@@ -48,6 +48,7 @@ const Zotero = {
 		},
 	},
 	Promise: { delay: async () => {} },
+	Libraries: { userLibraryID: 1 },
 	Notifier: {
 		registerObserver(o) { observer = o; return "id"; },
 		unregisterObserver() { observer = null; },
@@ -339,6 +340,42 @@ function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 	assert.deepEqual({ ...panel.savedRect(win) }, rect);
 }
 
+async function testUpdate(updater) {
+	assert.equal(updater.id, "test-id");
+	// A sticky note asks for the update, and is then removed
+	let real = updater.run, runs = 0;
+	updater.run = () => { runs++; };
+	let r = await run("note", ["update-plugin"], "");
+	assert.deepEqual([runs, r.erased, r.saved], [1, [r.id], []]);
+	await run("highlight", ["update-plugin"], "");
+	assert.equal(runs, 1);
+	// Not from a shared group library
+	let id = note("note", ["update-plugin"], "");
+	notes[id].libraryID = 2;
+	erased = [];
+	observer.notify("add", "item", [id]);
+	await new Promise(resolve => setTimeout(resolve, 20));
+	assert.deepEqual([runs, erased], [1, []]);
+	updater.run = real;
+
+	let said = [], installed = 0, answer;
+	updater.say = text => said.push(text);
+	updater.find = async () => answer();
+	answer = () => null;
+	await updater.run();
+	answer = () => ({ version: "9.9.9", install: async () => { installed++; } });
+	await updater.run();
+	errors = [];
+	answer = () => { throw new Error("offline"); };
+	await updater.run();
+	assert.equal(installed, 1);
+	assert.deepEqual(errors, ["offline"]);
+	assert.ok(said.includes("You already have the latest version."));
+	assert.ok(said.includes("Installing version 9.9.9…"));
+	assert.ok(said.at(-1).startsWith("The update did not work."));
+	assert.equal(updater.busy, false);
+}
+
 (async () => {
 	context.startup({ id: "test-id", rootURI: "root/" });
 
@@ -393,6 +430,7 @@ function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 
 	await testWords(context.MyWords);
 	testLookup(context);
+	await testUpdate(context.Updater);
 
 	context.shutdown();
 	assert.equal(observer, null);
