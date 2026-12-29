@@ -1,8 +1,8 @@
 /* Look up a word in the PDF: its meaning (Google), its sound (YouGlish), or ask Claude.
  *
- * Point at a word, or select text, and press G, Y or C. Or right-click it. All three
- * open in one panel with tabs (panel.js). Esc closes it. Nothing is sent before that.
- * If the user saved a Claude chat, C opens it in Claude Desktop instead.
+ * Point at a word, or select text, and press G, Y or C. Or right-click it. Google and
+ * YouGlish open in one panel with tabs (panel.js), and Esc closes it. Claude opens in
+ * Claude Desktop (claude.js). Nothing is sent before that.
  */
 var Lookup = {
 	PREF_KEYS: "textBoxHelper.lookupKeys",
@@ -16,7 +16,7 @@ var Lookup = {
 		// YouTube wants its player to be at least 200 x 200
 		minWidth: 320,
 		minHeight: 400,
-		tabs: [GoogleMeaning, YouGlish, ClaudeChat],
+		tabs: [GoogleMeaning, YouGlish],
 		onTab: (win, id) => Lookup.showTab(win, id),
 		onHide: win => Lookup.focusPDF(win),
 	}),
@@ -44,7 +44,7 @@ var Lookup = {
 			let found = this.find(reader, view => this.toPage(view, params.x, params.y));
 			let marked = params.ids.length == 1 && this.clean(this.annotated(reader, params.ids[0]));
 			// YouGlish can't say a long passage: it gets the word under the mouse
-			if (marked) found = { text: marked, sentence: found?.sentence || "", word: found?.text };
+			if (marked) found = { ...found, text: marked, word: found?.text };
 			if (found) this.addItems(reader, found, append);
 		});
 	},
@@ -81,35 +81,27 @@ var Lookup = {
 
 	// ---- Open ----
 
-	open(reader, service, { text, sentence }) {
+	open(reader, service, { text, sentence, page }) {
 		let win = this.window(reader);
 		// A long text is its own context
 		if (sentence == text || !sentence?.includes(text)) sentence = "";
-		let lookup = { text, sentence, title: this.title(reader), word: YouGlish.accept(text), reader };
+		let lookup = { text, sentence, page, title: this.title(reader), word: YouGlish.accept(text), reader };
 		this.last.set(win, lookup);
 		this.load(win, service, lookup);
 	},
 
 	load(win, service, lookup) {
+		if (service == ClaudeChat) {
+			ClaudeChat.ask(lookup).catch(e => Zotero.logError(e));
+			return;
+		}
 		if (service == YouGlish && !lookup.word) return;
 		let address;
 		try {
-			if (service == ClaudeChat) {
-				if (ClaudeChat.toDesktop(lookup)) return;
-				let page = this.panel.page(win, service.id);
-				if (page && ClaudeChat.inChat(page.browser.currentURI?.spec)) {
-					page.about = lookup.text;
-					this.panel.show(win, service.id);
-					this.panel.say(win, ClaudeChat.ask(win, page.browser, lookup));
-					return;
-				}
-			}
 			address = service.open(lookup);
 			this.panel.load(win, service.id, {
 				uri: Services.io.newURI(address.uri), outside: address.outside, about: lookup.text,
 			});
-			// So that Enter sends the question
-			if (service == ClaudeChat) this.panel.page(win, service.id).browser.focus();
 		}
 		catch (e) {
 			// Better in the browser than not at all
@@ -118,27 +110,14 @@ var Lookup = {
 		}
 	},
 
-	// A click on a tab: the same word there. An open chat with Claude stays as it is.
+	// A click on a tab: the same word there
 	showTab(win, id) {
 		let service = this.services.find(service => service.id == id);
 		let lookup = this.last.get(win);
 		let page = this.panel.page(win, id);
-		let desktop = service == ClaudeChat && Zotero.Prefs.get(ClaudeChat.PREF_CHAT);
-		if (page && !desktop && (service == ClaudeChat || page.about == lookup?.text)) this.panel.show(win, id);
+		if (page && page.about == lookup?.text) this.panel.show(win, id);
 		else if (lookup && (service != YouGlish || lookup.word)) this.load(win, service, lookup);
-		else this.home(win, service);
-	},
-
-	home(win, service) {
-		if (service == ClaudeChat && ClaudeChat.toDesktop()) return;
-		this.panel.load(win, service.id, { uri: Services.io.newURI(service.HOME), outside: service.HOME });
-	},
-
-	toggleClaude(win) {
-		if (ClaudeChat.toDesktop()) return;
-		if (this.panel.visible(win) == ClaudeChat.id) this.panel.hide(win);
-		else if (this.panel.page(win, ClaudeChat.id)) this.panel.show(win, ClaudeChat.id);
-		else this.home(win, ClaudeChat);
+		else this.panel.load(win, id, { uri: Services.io.newURI(service.HOME), outside: service.HOME });
 	},
 
 	// Back to the book, so that the keys work there again
@@ -221,7 +200,7 @@ var Lookup = {
 			event.preventDefault();
 			event.stopPropagation();
 			if (found) this.open(reader, service, found);
-			else this.toggleClaude(win);
+			else ClaudeChat.ask().catch(e => Zotero.logError(e));
 		}
 		catch (e) {
 			Zotero.logError(e);
@@ -248,7 +227,7 @@ var Lookup = {
 			let chars = view._pdfPages[point.pageIndex]?.chars;
 			let token = chars && MyWords.tokens(chars).find(token => this.inside(token.rects, point));
 			let text = token && YouGlish.accept(token.text);
-			if (text) return { text, sentence: this.sentence(chars, point) };
+			if (text) return { text, sentence: this.sentence(chars, point), page: this.pageLabel(view, point.pageIndex) };
 		}
 		return null;
 	},
@@ -263,7 +242,11 @@ var Lookup = {
 			let [x1, y1, , y2] = rects?.[0] || [];
 			// Around the first selected letter
 			let point = { x: x1 + 2, y: (y1 + y2) / 2 };
-			return { text, sentence: chars && rects?.length ? this.sentence(chars, point) : "" };
+			return {
+				text,
+				sentence: chars && rects?.length ? this.sentence(chars, point) : "",
+				page: this.pageLabel(view, pageIndex),
+			};
 		}
 		return null;
 	},
@@ -299,6 +282,11 @@ var Lookup = {
 			text += char.c + (char.spaceAfter || char.lineBreakAfter ? " " : "");
 		}
 		return this.clean(text);
+	},
+
+	// The number printed on the page, if the PDF has it
+	pageLabel(view, index) {
+		return Number.isInteger(index) ? String(view._pageLabels?.[index] || index + 1) : "";
 	},
 
 	title(reader) {

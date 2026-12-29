@@ -43,12 +43,12 @@ Point at a word in a PDF and press a key. No click is needed.
 | --- | --- |
 | **G** | [Google](https://www.google.com): the meaning in this sentence, in simple English, with synonyms (AI Mode) |
 | **Y** | [YouGlish](https://youglish.com): real people say the word in YouTube videos |
-| **C** | [Claude](https://claude.ai): ask about it in a chat |
-| **Esc** | Closes the panel |
+| **C** | [Claude Desktop](https://claude.ai/download): ask about it in a chat |
+| **Esc** | Closes the Google and YouGlish panel |
 
 For a phrase or a sentence, select it first. You can also right-click a word, a selected text or a highlight: the same three are in the menu.
 
-All three open in one panel with tabs, inside Zotero. Click another tab to see the same word there. Drag the panel by its bar, or pull an edge or a corner to resize it. Zotero remembers its size and place. **↗** opens the page in your browser.
+Google and YouGlish open in one panel with tabs, inside Zotero. Click the other tab to see the same word there. Drag the panel by its bar, or pull an edge or a corner to resize it. Zotero remembers its size and place. **↗** opens the page in your browser.
 
 ![A word in a PDF, and the YouGlish panel that says it](docs/youglish.png)
 
@@ -58,9 +58,9 @@ The keys do nothing while you type. With a non-Latin keyboard layout, the place 
 
 **Google:** if it asks whether you are a robot, answer it once in the panel. You can ask more there, for example for a translation.
 
-**Claude:** the **Claude** button in the toolbar shows and hides the chat. It is the normal claude.ai page. You sign in with your own account, and you need no API key. If signing in with Google does not work in the panel, use your email. A question about a word is written into the open chat, or into a new one. Check it, then send it.
+**Claude:** copy the link of a chat (from the address bar on claude.ai), choose **Tools → Set My Claude Chat…** in Zotero and paste it. Now **C** opens that chat in Claude Desktop and writes your question there: the word, its sentence, the book and the page. Read it and press Enter. Without a saved chat, every question opens a new one. You need no API key.
 
-**Claude Desktop:** to ask in one chat of the Claude app instead, copy the link of that chat, choose **Tools → Set My Claude Chat…** and paste it. Now **C** opens that chat in Claude Desktop with your question copied: press Ctrl+V and Enter. Leave the box empty to go back to the panel.
+On Windows, the plugin pastes the question with Ctrl+V, only when Claude is the active window. If the question comes too early, before the chat is ready, set `extensions.zotero.textBoxHelper.claudeWait` (a number, in milliseconds, normally 1500) higher in the config editor. On macOS and Linux, paste it yourself.
 
 ## Update
 
@@ -95,7 +95,7 @@ After about a second, the note becomes a text box.
 
 - It changes only sticky notes with the tag `make-textbox` or `make-drawing`. For *My words* it reads your highlights, underlines and their comments, and changes nothing.
 - When it converts a note, it **permanently erases that sticky note** and keeps the new annotation. If something goes wrong, the note stays.
-- It collects nothing and sends nothing by itself. Only when you press Y or choose the YouGlish menu item, the panel opens that word on youglish.com, which plays a YouTube video ([YouTube terms](https://www.youtube.com/t/terms)). G or the Google menu item sends the word and its sentence to Google. The Claude panel opens claude.ai, and only when you click or press C. A question for an open chat is also copied to your clipboard. The question is sent when you send it, but its text is already in the address of the page. The plugin does not see your chat or your password. Zotero itself checks this repository for updates, and so does the plugin when you choose **Update Text Box Helper**.
+- It collects nothing and sends nothing by itself. Only when you press Y or choose the YouGlish menu item, the panel opens that word on youglish.com, which plays a YouTube video ([YouTube terms](https://www.youtube.com/t/terms)). G or the Google menu item sends the word and its sentence to Google. C or the Claude menu item opens Claude Desktop with your question. For a saved chat, the question is copied to your clipboard. It is sent only when you press Enter there. The plugin does not see your chat. Zotero itself checks this repository for updates, and so does the plugin when you choose **Update Text Box Helper**.
 - This plugin is not connected to YouGlish, Google or Anthropic in any way.
 - Drawings are read as plain data (JSON) and never run as code.
 - Like every Zotero plugin, it has full access to Zotero. The code is short, so you can read it first: [src](src).
