@@ -62,6 +62,10 @@ The keys do nothing while you type. With a non-Latin keyboard layout, the place 
 
 **Claude Desktop:** to ask in one chat of the Claude app instead, copy the link of that chat, choose **Tools → Set My Claude Chat…** and paste it. Now **C** opens that chat in Claude Desktop with your question copied: press Ctrl+V and Enter. Leave the box empty to go back to the panel.
 
+## Update
+
+Zotero updates the plugin by itself, usually within a day. To get a new version at once, choose **Tools → Update Text Box Helper**. An AI assistant can do it for you with a sticky note tagged `update-plugin`: the plugin removes the note and updates itself. This works only in your own library, not in a shared group.
+
 ## Install
 
 1. Download `text-box-helper.xpi` from the [latest release](https://github.com/GiorgiZanqaidze/zotero-text-box-helper/releases/latest). In Firefox, right-click the link and choose **Save Link As**.
@@ -91,7 +95,7 @@ After about a second, the note becomes a text box.
 
 - It changes only sticky notes with the tag `make-textbox` or `make-drawing`. For *My words* it reads your highlights, underlines and their comments, and changes nothing.
 - When it converts a note, it **permanently erases that sticky note** and keeps the new annotation. If something goes wrong, the note stays.
-- It collects nothing and sends nothing by itself. Only when you press Y or choose the YouGlish menu item, the panel opens that word on youglish.com, which plays a YouTube video ([YouTube terms](https://www.youtube.com/t/terms)). G or the Google menu item sends the word and its sentence to Google. The Claude panel opens claude.ai, and only when you click or press C. A question for an open chat is also copied to your clipboard. The question is sent when you send it, but its text is already in the address of the page. The plugin does not see your chat or your password. Zotero itself checks this repository for updates.
+- It collects nothing and sends nothing by itself. Only when you press Y or choose the YouGlish menu item, the panel opens that word on youglish.com, which plays a YouTube video ([YouTube terms](https://www.youtube.com/t/terms)). G or the Google menu item sends the word and its sentence to Google. The Claude panel opens claude.ai, and only when you click or press C. A question for an open chat is also copied to your clipboard. The question is sent when you send it, but its text is already in the address of the page. The plugin does not see your chat or your password. Zotero itself checks this repository for updates, and so does the plugin when you choose **Update Text Box Helper**.
 - This plugin is not connected to YouGlish, Google or Anthropic in any way.
 - Drawings are read as plain data (JSON) and never run as code.
 - Like every Zotero plugin, it has full access to Zotero. The code is short, so you can read it first: [src](src).
@@ -109,7 +113,7 @@ No dependencies and no build tools, only Node.js for the tests.
 
 ```bash
 node test/test.js
-cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js panel.js youglish.js youglish.html claude.js google.js lookup.js icon48.png icon96.png
+cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js panel.js youglish.js youglish.html claude.js google.js lookup.js update.js icon48.png icon96.png
 ```
 
 For a new release, change the version in `src/manifest.json` and in `updates.json` (also in its link), then attach the new `.xpi` to a GitHub release.
