@@ -43,6 +43,10 @@ Right-click a word in a PDF and choose **Search “word” on YouGlish**. A smal
 
 *Preview, made outside Zotero. The video is covered here.*
 
+## Explain a word
+
+Right-click a word, a selected text or a highlight and choose **Explain “word” with Google**. A panel opens with an answer from Google's AI Mode: the meaning in this sentence, in simple English, with synonyms. You can ask more in the same panel, for example for a translation. If Google asks whether you are a robot, answer it once in the panel.
+
 ## Ask Claude
 
 Click **Claude** in the toolbar of a PDF to show or hide a chat with [Claude](https://claude.ai) next to the book. Or right-click a word or a selected text and choose **Ask Claude about “word”**: a new chat opens with a question, the sentence and the title of the book. Check the question, then send it.
@@ -78,8 +82,8 @@ After about a second, the note becomes a text box.
 
 - It changes only sticky notes with the tag `make-textbox` or `make-drawing`. For *My words* it reads your highlights, underlines and their comments, and changes nothing.
 - When it converts a note, it **permanently erases that sticky note** and keeps the new annotation. If something goes wrong, the note stays.
-- It collects nothing and sends nothing by itself. Only when you choose the YouGlish menu item, the panel opens that word on youglish.com, which plays a YouTube video ([YouTube terms](https://www.youtube.com/t/terms)). The Claude panel opens claude.ai, and only when you click. The question is sent when you send it, but its text is already in the address of the page. The plugin does not see your chat or your password. Zotero itself checks this repository for updates.
-- This plugin is not connected to YouGlish or Anthropic in any way.
+- It collects nothing and sends nothing by itself. Only when you choose the YouGlish menu item, the panel opens that word on youglish.com, which plays a YouTube video ([YouTube terms](https://www.youtube.com/t/terms)). The Google menu item sends the word and its sentence to Google. The Claude panel opens claude.ai, and only when you click. The question is sent when you send it, but its text is already in the address of the page. The plugin does not see your chat or your password. Zotero itself checks this repository for updates.
+- This plugin is not connected to YouGlish, Google or Anthropic in any way.
 - Drawings are read as plain data (JSON) and never run as code.
 - Like every Zotero plugin, it has full access to Zotero. The code is short, so you can read it first: [src](src).
 
@@ -96,7 +100,7 @@ No dependencies and no build tools, only Node.js for the tests.
 
 ```bash
 node test/test.js
-cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js panel.js youglish.js youglish.html claude.js icon48.png icon96.png
+cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js panel.js youglish.js youglish.html claude.js google.js icon48.png icon96.png
 ```
 
 For a new release, change the version in `src/manifest.json` and in `updates.json` (also in its link), then attach the new `.xpi` to a GitHub release.

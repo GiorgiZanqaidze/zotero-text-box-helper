@@ -157,7 +157,7 @@ async function testWords(words) {
 	assert.equal(words.enabled, true);
 }
 
-function testYouGlish(youglish, claude) {
+function testYouGlish(youglish, claude, google) {
 	assert.equal(youglish.clean(" “Trade-offs”, "), "Trade-offs");
 	assert.equal(youglish.clean("lags\nbehind"), "lags behind");
 	assert.equal(youglish.clean("this selection has many more words than one search needs"), "");
@@ -166,7 +166,8 @@ function testYouGlish(youglish, claude) {
 
 	// Only in the right-click menus, and nothing opens before the click
 	assert.deepEqual(listeners.map(l => l.type), ["createViewContextMenu", "createAnnotationContextMenu",
-		"renderToolbar", "createViewContextMenu", "createAnnotationContextMenu"]);
+		"renderToolbar", "createViewContextMenu", "createAnnotationContextMenu",
+		"createViewContextMenu", "createAnnotationContextMenu"]);
 	assert.ok(listeners.every(l => l.id == "test-id"));
 	let page = {
 		id: 1,
@@ -234,6 +235,17 @@ function testYouGlish(youglish, claude) {
 	assert.ok(asked[0].startsWith("https://claude.ai/new?q=What does “strive” mean here?"));
 	assert.ok(asked[0].includes("The sentence: “we strive hard”"));
 	assert.equal(claudeMenu(100 + 25, 40 + 10 + 300).length, 0);
+
+	// Google: the meaning in this sentence
+	let opened = [];
+	google.panel.show = (win, uri) => opened.push(decodeURIComponent(uri));
+	items = [];
+	listeners[5].handler({ reader, params: { x: 100 + 25, y: 40 + 10 + 95 }, append: item => items.push(item) });
+	assert.deepEqual(items.map(i => i.label), ["Explain “strive” with Google"]);
+	assert.deepEqual(opened, []);
+	items[0].onCommand();
+	assert.equal(opened[0], "https://www.google.com/search?udm=50&hl=en&q=What does “strive” mean here? "
+		+ "Use simple English and give synonyms. The sentence: “we strive hard”");
 }
 
 (async () => {
@@ -289,7 +301,7 @@ function testYouGlish(youglish, claude) {
 	}
 
 	await testWords(context.MyWords);
-	testYouGlish(context.YouGlish, context.ClaudeChat);
+	testYouGlish(context.YouGlish, context.ClaudeChat, context.GoogleMeaning);
 
 	context.shutdown();
 	assert.equal(observer, null);

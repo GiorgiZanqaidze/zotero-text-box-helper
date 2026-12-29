@@ -23,7 +23,7 @@
  *
  * Two separate features: words.js marks words that the user has looked up, and
  * youglish.js opens a word on YouGlish, to hear how it sounds.
- * claude.js opens a chat with Claude. Both show their page in a panel (panel.js).
+ * claude.js opens a chat with Claude. google.js explains a word with Google. All show their page in a panel (panel.js).
  */
 var TEXT_TAG = "make-textbox";
 var DRAW_TAG = "make-drawing";
@@ -463,9 +463,11 @@ function startup({ id, rootURI }) {
 	Services.scriptloader.loadSubScript(rootURI + "panel.js");
 	Services.scriptloader.loadSubScript(rootURI + "youglish.js");
 	Services.scriptloader.loadSubScript(rootURI + "claude.js");
+	Services.scriptloader.loadSubScript(rootURI + "google.js");
 	// Zotero removes these again when the plugin is turned off
 	YouGlish.register(id, rootURI);
 	ClaudeChat.register(id);
+	GoogleMeaning.register(id);
 	observerID = Zotero.Notifier.registerObserver({
 		notify(event, type, ids) {
 			if (type != "item") return;
@@ -485,6 +487,7 @@ function shutdown() {
 	MyWords.stop();
 	YouGlish.panel.closeAll();
 	ClaudeChat.stop();
+	GoogleMeaning.panel.closeAll();
 	for (let win of [...MyWords.menus.keys()]) MyWords.removeMenu(win);
 }
 

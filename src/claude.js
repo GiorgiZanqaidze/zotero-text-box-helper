@@ -21,8 +21,8 @@ var ClaudeChat = {
 		keep: true,
 	}),
 
-	register(pluginID) {
-		let on = (type, handler) => Zotero.Reader.registerEventListener(type, (event) => {
+	on(pluginID, type, handler) {
+		Zotero.Reader.registerEventListener(type, (event) => {
 			try {
 				handler(event);
 			}
@@ -30,8 +30,27 @@ var ClaudeChat = {
 				Zotero.logError(e);
 			}
 		}, pluginID);
+	},
 
-		on("renderToolbar", ({ reader, doc, append }) => {
+	// Calls add(reader, text, sentence, append) for a right-click on a word,
+	// on selected text or on a highlight
+	onMenu(pluginID, add) {
+		this.on(pluginID, "createViewContextMenu", ({ reader, params, append }) => {
+			let text = this.selected(reader, params);
+			let word = !text && YouGlish.wordAt(reader, params.x, params.y);
+			if (text || word) add(reader, text || word, word ? this.sentenceAt(reader, params) : "", append);
+		});
+		this.on(pluginID, "createAnnotationContextMenu", ({ reader, params, append }) => {
+			let attachment = Zotero.Items.get(reader.itemID);
+			let item = params.ids.length == 1 && attachment
+				&& Zotero.Items.getByLibraryAndKey(attachment.libraryID, params.ids[0]);
+			let text = item && ["highlight", "underline"].includes(item.annotationType) && this.clean(item.annotationText);
+			if (text) add(reader, text, this.sentenceAt(reader, params), append);
+		});
+	},
+
+	register(pluginID) {
+		this.on(pluginID, "renderToolbar", ({ reader, doc, append }) => {
 			append(this.button(reader, doc));
 		});
 		// PDFs that are already open have drawn their toolbar before
@@ -44,18 +63,7 @@ var ClaudeChat = {
 			section.append(this.button(reader, doc));
 			place.append(section);
 		}
-		on("createViewContextMenu", ({ reader, params, append }) => {
-			let text = this.selected(reader, params);
-			let word = !text && YouGlish.wordAt(reader, params.x, params.y);
-			if (text || word) append(this.menuItem(reader, text || word, word ? this.sentenceAt(reader, params) : ""));
-		});
-		on("createAnnotationContextMenu", ({ reader, params, append }) => {
-			let attachment = Zotero.Items.get(reader.itemID);
-			let item = params.ids.length == 1 && attachment
-				&& Zotero.Items.getByLibraryAndKey(attachment.libraryID, params.ids[0]);
-			let text = item && ["highlight", "underline"].includes(item.annotationType) && this.clean(item.annotationText);
-			if (text) append(this.menuItem(reader, text, this.sentenceAt(reader, params)));
-		});
+		this.onMenu(pluginID, (reader, text, sentence, append) => append(this.menuItem(reader, text, sentence)));
 	},
 
 	stop() {
