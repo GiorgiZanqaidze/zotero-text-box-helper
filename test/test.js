@@ -275,6 +275,52 @@ function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 	assert.equal(pages.claude, chat);
 	assert.deepEqual([asked, said], [["strive hard"], ["note"]]);
 
+	// Claude Desktop: only a link of a chat is accepted
+	let id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+	for (let link of [`https://claude.ai/chat/${id}`, ` ${id}\n`, `https://claude.ai/chat/${id}?a=b#c`, `claude://claude.ai/chat/${id}`]) {
+		assert.equal(ClaudeChat.desktopLink(link), `claude://claude.ai/chat/${id}`);
+	}
+	for (let link of ["", null, "hello", "https://claude.ai/new", "https://claude.ai/", "https://evil.example/chat/1",
+		"https://claude.ai.evil.example/chat/1", "javascript:alert(1)", 'https://claude.ai/chat/1" & calc']) {
+		assert.equal(ClaudeChat.desktopLink(link), "");
+	}
+	let copied = "";
+	context.Zotero.Utilities = { Internal: { copyTextToClipboard: text => { copied = text; }, getClipboard: () => copied } };
+	prefs[ClaudeChat.PREF_CHAT] = `https://claude.ai/chat/${id}`;
+	visible = "";
+	press("c");
+	assert.deepEqual(launched, [`claude://claude.ai/chat/${id}`]);
+	assert.ok(copied.startsWith("What does “strive hard” mean here?"));
+	assert.equal(visible, "");
+	// The toolbar button only opens the chat
+	copied = "mine";
+	Lookup.toggleClaude("win");
+	assert.equal(launched.length, 2);
+	assert.equal(copied, "mine");
+	// Claude Desktop is not installed: the panel
+	let launch = context.Zotero.launchURL;
+	context.Zotero.launchURL = () => { throw new Error("Handler not found"); };
+	press("c");
+	assert.equal(visible, "claude");
+	assert.equal(asked.length, 2);
+	context.Zotero.launchURL = launch;
+	// The menu item
+	let answer = "nonsense", alerts = 0, offered;
+	context.Services.prompt = {
+		prompt: (win, title, text, input) => { offered = input.value; input.value = answer; return answer !== null; },
+		alert: () => { alerts++; },
+	};
+	copied = id;
+	ClaudeChat.chooseChat("win");
+	assert.deepEqual([offered, alerts, prefs[ClaudeChat.PREF_CHAT]], [id, 1, `https://claude.ai/chat/${id}`]);
+	answer = id;
+	ClaudeChat.chooseChat("win");
+	assert.equal(prefs[ClaudeChat.PREF_CHAT], `claude://claude.ai/chat/${id}`);
+	answer = "";
+	ClaudeChat.chooseChat("win");
+	assert.equal(prefs[ClaudeChat.PREF_CHAT], "");
+	launched.length = 0;
+
 	// If the panel can't open, the word opens in the browser
 	panel.load = () => { throw new Error("no panel"); };
 	press("y");

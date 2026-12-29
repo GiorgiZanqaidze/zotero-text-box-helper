@@ -2,6 +2,7 @@
  *
  * Point at a word, or select text, and press G, Y or C. Or right-click it. All three
  * open in one panel with tabs (panel.js). Esc closes it. Nothing is sent before that.
+ * If the user saved a Claude chat, C opens it in Claude Desktop instead.
  */
 var Lookup = {
 	PREF_KEYS: "textBoxHelper.lookupKeys",
@@ -94,6 +95,7 @@ var Lookup = {
 		let address;
 		try {
 			if (service == ClaudeChat) {
+				if (ClaudeChat.toDesktop(lookup)) return;
 				let page = this.panel.page(win, service.id);
 				if (page && ClaudeChat.inChat(page.browser.currentURI?.spec)) {
 					page.about = lookup.text;
@@ -121,16 +123,19 @@ var Lookup = {
 		let service = this.services.find(service => service.id == id);
 		let lookup = this.last.get(win);
 		let page = this.panel.page(win, id);
-		if (page && (service == ClaudeChat || page.about == lookup?.text)) this.panel.show(win, id);
+		let desktop = service == ClaudeChat && Zotero.Prefs.get(ClaudeChat.PREF_CHAT);
+		if (page && !desktop && (service == ClaudeChat || page.about == lookup?.text)) this.panel.show(win, id);
 		else if (lookup && (service != YouGlish || lookup.word)) this.load(win, service, lookup);
 		else this.home(win, service);
 	},
 
 	home(win, service) {
+		if (service == ClaudeChat && ClaudeChat.toDesktop()) return;
 		this.panel.load(win, service.id, { uri: Services.io.newURI(service.HOME), outside: service.HOME });
 	},
 
 	toggleClaude(win) {
+		if (ClaudeChat.toDesktop()) return;
 		if (this.panel.visible(win) == ClaudeChat.id) this.panel.hide(win);
 		else if (this.panel.page(win, ClaudeChat.id)) this.panel.show(win, ClaudeChat.id);
 		else this.home(win, ClaudeChat);
