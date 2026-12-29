@@ -35,23 +35,30 @@ Other forms are found too: *strive* also finds *strives* and *striving*. This wo
 
 The marks are only on your screen. They are not saved in the PDF or in your library. To turn them off, use **Tools → Mark My Words in PDFs**.
 
-## Hear a word
+## Look up a word
 
-Right-click a word in a PDF and choose **Search “word” on YouGlish**. A small [YouGlish](https://youglish.com) panel opens inside Zotero, where real people say the word in YouTube videos. Drag the panel by its blue bar, or pull an edge or a corner to resize it. Zotero remembers its size and place. **Open in browser** shows the full page. To search for a short phrase, select it first and right-click the selection.
+Point at a word in a PDF and press a key. No click is needed.
+
+| Key | Opens |
+| --- | --- |
+| **G** | [Google](https://www.google.com): the meaning in this sentence, in simple English, with synonyms (AI Mode) |
+| **Y** | [YouGlish](https://youglish.com): real people say the word in YouTube videos |
+| **C** | [Claude](https://claude.ai): ask about it in a chat |
+| **Esc** | Closes the panel |
+
+For a phrase or a sentence, select it first. You can also right-click a word, a selected text or a highlight: the same three are in the menu.
+
+All three open in one panel with tabs, inside Zotero. Click another tab to see the same word there. Drag the panel by its bar, or pull an edge or a corner to resize it. Zotero remembers its size and place. **↗** opens the page in your browser.
 
 ![A word in a PDF, and the YouGlish panel that says it](docs/youglish.png)
 
 *Preview, made outside Zotero. The video is covered here.*
 
-## Explain a word
+The keys do nothing while you type. With a non-Latin keyboard layout, the place of the key counts. To turn the keys off, set `extensions.zotero.textBoxHelper.lookupKeys` to `false` (a new boolean) in Zotero's config editor.
 
-Right-click a word, a selected text or a highlight and choose **Explain “word” with Google**. A panel opens with an answer from Google's AI Mode: the meaning in this sentence, in simple English, with synonyms. You can ask more in the same panel, for example for a translation. If Google asks whether you are a robot, answer it once in the panel.
+**Google:** if it asks whether you are a robot, answer it once in the panel. You can ask more there, for example for a translation.
 
-## Ask Claude
-
-Click **Claude** in the toolbar of a PDF to show or hide a chat with [Claude](https://claude.ai) next to the book. Or right-click a word or a selected text and choose **Ask Claude about “word”**: a new chat opens with a question, the sentence and the title of the book. Check the question, then send it.
-
-It is the normal claude.ai page. You sign in with your own account, and you need no API key. If signing in with Google does not work in the panel, use your email.
+**Claude:** the **Claude** button in the toolbar shows and hides the chat. It is the normal claude.ai page. You sign in with your own account, and you need no API key. If signing in with Google does not work in the panel, use your email. A question about a word is written into the open chat, or into a new one. Check it, then send it.
 
 ## Install
 
@@ -82,7 +89,7 @@ After about a second, the note becomes a text box.
 
 - It changes only sticky notes with the tag `make-textbox` or `make-drawing`. For *My words* it reads your highlights, underlines and their comments, and changes nothing.
 - When it converts a note, it **permanently erases that sticky note** and keeps the new annotation. If something goes wrong, the note stays.
-- It collects nothing and sends nothing by itself. Only when you choose the YouGlish menu item, the panel opens that word on youglish.com, which plays a YouTube video ([YouTube terms](https://www.youtube.com/t/terms)). The Google menu item sends the word and its sentence to Google. The Claude panel opens claude.ai, and only when you click. The question is sent when you send it, but its text is already in the address of the page. The plugin does not see your chat or your password. Zotero itself checks this repository for updates.
+- It collects nothing and sends nothing by itself. Only when you press Y or choose the YouGlish menu item, the panel opens that word on youglish.com, which plays a YouTube video ([YouTube terms](https://www.youtube.com/t/terms)). G or the Google menu item sends the word and its sentence to Google. The Claude panel opens claude.ai, and only when you click or press C. A question for an open chat is also copied to your clipboard. The question is sent when you send it, but its text is already in the address of the page. The plugin does not see your chat or your password. Zotero itself checks this repository for updates.
 - This plugin is not connected to YouGlish, Google or Anthropic in any way.
 - Drawings are read as plain data (JSON) and never run as code.
 - Like every Zotero plugin, it has full access to Zotero. The code is short, so you can read it first: [src](src).
@@ -100,7 +107,7 @@ No dependencies and no build tools, only Node.js for the tests.
 
 ```bash
 node test/test.js
-cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js panel.js youglish.js youglish.html claude.js google.js icon48.png icon96.png
+cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js panel.js youglish.js youglish.html claude.js google.js lookup.js icon48.png icon96.png
 ```
 
 For a new release, change the version in `src/manifest.json` and in `updates.json` (also in its link), then attach the new `.xpi` to a GitHub release.
