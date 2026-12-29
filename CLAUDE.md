@@ -6,14 +6,14 @@ A small Zotero plugin that lets AI assistants add text boxes and drawings to PDF
 
 - `src/bootstrap.js`: text boxes, drawings, startup and shutdown. Plain JavaScript, no dependencies and no build step
 - `src/words.js`: "My words", which marks looked-up words everywhere in the PDF
-- `src/youglish.js`: right-click a word to search it on YouGlish. It uses the official `Zotero.Reader.registerEventListener`, and finds the word under the mouse with `MyWords.tokens`. Only in the menu, with no popup button: the owner asked for that. It opens a floating panel in the Zotero window (the reader's own iframe blocks all web pages)
-- `src/panel.js`: `WebPanel`, the floating panel for YouGlish, Claude and Google
-- `src/claude.js`: the chat with Claude. It shows the normal claude.ai page in a `WebPanel` (toolbar button, and a right-click question with `?q=`). No API key: the owner does not want paid API use
-- `src/google.js`: explains a word with Google's AI Mode in a `WebPanel`, from the right-click menu. It takes the word and the sentence from `ClaudeChat.onMenu`
-- `src/youglish.html`: the page in that panel. It holds the YouGlish widget in an iframe, because the widget URL (`emb=1`) redirects to the full site outside a frame. The word comes after the `#`: the `<browser>` can run in another process, where `contentDocument` is null. Below 520px of height it loads the compact widget (no search box and title), and it limits the width so that the video doesn't push the captions out
+- `src/lookup.js`: look up a word with G (Google), Y (YouGlish) or C (Claude), or from the right-click menu. Finds the selected text or the word under the mouse, and its sentence. No popup button: the owner asked for that. The keys listen in the reader's windows, never while typing. Zotero itself uses H, S and (while reading aloud) U
+- `src/panel.js`: `WebPanel`, one floating panel with a tab for each service, in the Zotero window (the reader's own iframe blocks all web pages)
+- `src/google.js`, `src/youglish.js`, `src/claude.js`: the three services: title, key, color and address. No API key for Claude: the owner does not want paid API use. If a chat is open, the question is written into it with `sendContentCommandEvent("insertText")`, so the reading chat is not lost
+- `src/youglish.html`: the page in the YouGlish tab. It holds the YouGlish widget in an iframe, because the widget URL (`emb=1`) redirects to the full site outside a frame. The word comes after the `#`: the `<browser>` can run in another process, where `contentDocument` is null. Below 520px of height it loads the compact widget (no search box and title), and it limits the width so that the video doesn't push the captions out
 - `src/manifest.json`: plugin manifest
 - `updates.json`: update manifest that Zotero reads from the `main` branch
 - `test/test.js`: tests against a small fake Zotero
+- `.github/workflows/release.yml`: when a new version reaches `main`, GitHub tests it, builds the `.xpi` and makes the release. So a release is a merged pull request with a new version in `src/manifest.json` and `updates.json`. The owner merges it
 - `README.md`: for users. `AI-INSTRUCTIONS.md`: the note format, for AI assistants
 - `docs/examples.png`: preview of the shapes, drawn outside Zotero
 - `text-box-helper.xpi`: build output, ignored by git
@@ -22,7 +22,7 @@ A small Zotero plugin that lets AI assistants add text boxes and drawings to PDF
 
 ```bash
 node test/test.js
-cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js panel.js youglish.js youglish.html claude.js google.js icon48.png icon96.png
+cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js panel.js youglish.js youglish.html claude.js google.js lookup.js icon48.png icon96.png
 ```
 
 On Windows without `zip`, use any tool that puts all these files at the top level of the archive. The `.xpi` is a normal zip file.
@@ -62,7 +62,7 @@ It was tested in Chromium with the real reader of Zotero 10.0.11: clone zotero/r
 - Never change the plugin ID `text-box-helper@local.example`. Installed copies would stop getting updates.
 - Never touch annotations that don't have one of the two tags.
 - Never run note content as code. It is data only.
-- No network requests and no data collection. The README promises this. The only exceptions are opening youglish.com, claude.ai and google.com in a panel (or the browser) when the user clicks.
+- No network requests and no data collection. The README promises this. The only exceptions are opening youglish.com, claude.ai and google.com in a panel (or the browser) when the user clicks or presses a key.
 - When the note format changes, update `AI-INSTRUCTIONS.md`, the comment at the top of `bootstrap.js` and the tests.
 
 ## Release checklist

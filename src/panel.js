@@ -1,56 +1,124 @@
-/* A floating panel with a web page, inside the Zotero window.
+/* A floating panel with web pages in tabs, inside the Zotero window.
  *
  * It can be moved by its bar and resized by its edges and corners. Its size and
  * place are saved in a preference.
  */
 var WebPanel = class {
-	// keep: the close button only hides the panel, so its page stays as it is
-	constructor({ title, pref, color, width, height, minWidth, minHeight, keep = false }) {
-		Object.assign(this, { title, pref, color, width, height, minWidth, minHeight, keep });
+	// tabs: { id, title, color, key, stops }. stops: its page is closed when it is not
+	// visible, so that a video does not play on.
+	// ownsEsc: its page uses Esc itself.
+	// onTab(win, id): the user clicked a tab. onHide(win): the panel was closed
+	constructor({ pref, width, height, minWidth, minHeight, tabs, onTab, onHide }) {
+		Object.assign(this, { pref, width, height, minWidth, minHeight, tabs, onTab, onHide });
 		this.panels = new Map();
 	}
 
-	// uri: the page to load. outside: the address for "Open in browser"
-	show(win, uri, outside) {
+	get(win) {
 		let panel = this.panels.get(win);
-		if (!panel || !panel.box.isConnected) {
+		return panel?.box.isConnected ? panel : null;
+	}
+
+	// The visible tab, or "" if the panel is hidden
+	visible(win) {
+		let panel = this.get(win);
+		return panel && panel.box.style.display != "none" ? panel.active : "";
+	}
+
+	// What a tab shows: { browser, outside, about }, or undefined if it has no page yet
+	page(win, id) {
+		return this.get(win)?.loaded.get(id);
+	}
+
+	// uri: the page to load. outside: the address for "Open in browser".
+	// about: what the page is about, to compare later
+	load(win, id, { uri, outside, about }) {
+		let panel = this.get(win);
+		if (!panel) {
 			panel = this.createPanel(win);
 			this.panels.set(win, panel);
 		}
-		panel.box.style.display = "flex";
-		panel.outside = outside;
-		panel.browser.loadURI(uri, {
+		let page = panel.loaded.get(id);
+		if (!page) {
+			page = { browser: this.createBrowser(win) };
+			panel.loaded.set(id, page);
+			panel.pages.append(page.browser);
+		}
+		Object.assign(page, { outside, about });
+		this.show(win, id);
+		page.browser.loadURI(uri, {
 			triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
 		});
 	}
 
-	// Shows the panel again as it was, or hides it. Returns false if there is none yet.
-	toggle(win) {
-		let panel = this.panels.get(win);
-		if (!panel || !panel.box.isConnected) return false;
-		let style = panel.box.style;
-		style.display = style.display == "none" ? "flex" : "none";
-		return true;
+	// Shows a tab that already has a page
+	show(win, id) {
+		let panel = this.get(win);
+		panel.active = id;
+		panel.box.style.display = "flex";
+		panel.note.style.display = "none";
+		for (let tab of this.tabs) {
+			let on = tab.id == id;
+			let style = panel.buttons.get(tab.id).style;
+			style.background = on ? "#fff" : "transparent";
+			style.color = on ? tab.color : "#fff";
+			if (on) panel.bar.style.background = tab.color;
+			let page = panel.loaded.get(tab.id);
+			if (page) page.browser.style.display = on ? "" : "none";
+			if (!on) this.stopPage(panel, tab);
+		}
 	}
 
-	close(win) {
-		let panel = this.panels.get(win);
-		if (!panel) return;
-		this.panels.delete(win);
-		// Removing the browser also stops the video
-		panel.box.remove();
-		win.removeEventListener("resize", panel.onResize);
+	hide(win) {
+		let panel = this.get(win);
+		if (!panel || !this.visible(win)) return;
+		panel.box.style.display = "none";
+		for (let tab of this.tabs) this.stopPage(panel, tab);
+		this.onHide?.(win);
+	}
+
+	stopPage(panel, tab) {
+		if (!tab.stops) return;
+		panel.loaded.get(tab.id)?.browser.remove();
+		panel.loaded.delete(tab.id);
+	}
+
+	// A short message under the bar
+	say(win, text) {
+		let { note } = this.get(win);
+		note.textContent = text;
+		note.style.display = "block";
+		win.clearTimeout(this.noteTimer);
+		this.noteTimer = win.setTimeout(() => {
+			note.style.display = "none";
+		}, 8000);
 	}
 
 	closeAll() {
-		for (let win of [...this.panels.keys()]) {
+		for (let [win, panel] of this.panels) {
 			try {
-				this.close(win);
+				panel.box.remove();
+				win.removeEventListener("resize", panel.onResize);
 			}
 			catch (e) {
 				// The window is already closed
 			}
 		}
+		this.panels.clear();
+	}
+
+	createBrowser(win) {
+		// The same settings as in Zotero's own window for web pages (basicViewer)
+		let browser = win.document.createXULElement("browser");
+		for (let [name, value] of Object.entries({
+			type: "content",
+			remote: "false",
+			maychangeremoteness: "true",
+			disableglobalhistory: "true",
+		})) {
+			browser.setAttribute(name, value);
+		}
+		browser.style.cssText = "flex:1;min-height:0;width:100%;border:0;";
+		return browser;
 	}
 
 	createPanel(win) {
@@ -65,32 +133,34 @@ var WebPanel = class {
 			+ "overflow:hidden;background:#fff;"
 			+ "border-radius:8px;box-shadow:0 0 0 1px #8888,0 6px 24px rgba(0,0,0,.35);");
 		box.className = "tbh-panel";
-		let bar = html("div", "display:flex;align-items:center;flex:none;height:34px;padding:0 6px 0 12px;"
-			+ `background:${this.color};color:#fff;font:600 13px sans-serif;cursor:move;user-select:none;`);
-		bar.append(html("span", "flex:1;", this.title));
-		let buttonCSS = "appearance:none;min-width:0;margin:0 0 0 4px;padding:3px 9px;border:0;border-radius:5px;"
-			+ "background:rgba(255,255,255,.18);color:#fff;font:13px sans-serif;cursor:pointer;";
-		let outside = html("button", buttonCSS, "Open in browser");
-		let close = html("button", buttonCSS, "✕");
-		close.title = "Close";
-		bar.append(outside, close);
+		let bar = html("div", "display:flex;align-items:center;flex:none;height:36px;padding:0 6px 0 8px;"
+			+ "color:#fff;font:13px sans-serif;cursor:move;user-select:none;");
+		let buttonCSS = "appearance:none;min-width:0;margin:0 3px 0 0;padding:4px 9px;border:0;border-radius:5px;"
+			+ "background:transparent;color:#fff;font:600 13px sans-serif;cursor:pointer;white-space:nowrap;";
+		let note = html("div", "display:none;flex:none;padding:6px 12px;background:#fff4d6;color:#4a3a00;font:12px sans-serif;");
+		let pages = html("div", "flex:1;min-height:0;display:flex;flex-direction:column;");
+		let panel = { box, bar, note, pages, buttons: new Map(), loaded: new Map(), active: "" };
 
-		// The same settings as in Zotero's own window for web pages (basicViewer)
-		let browser = doc.createXULElement("browser");
-		for (let [name, value] of Object.entries({
-			type: "content",
-			remote: "false",
-			maychangeremoteness: "true",
-			disableglobalhistory: "true",
-		})) {
-			browser.setAttribute(name, value);
+		for (let tab of this.tabs) {
+			let button = html("button", buttonCSS, tab.title);
+			button.title = `Key: ${tab.key.toUpperCase()}`;
+			button.append(html("span", "margin-left:5px;opacity:.65;font-weight:400;", tab.key.toUpperCase()));
+			button.addEventListener("click", () => this.onTab(win, tab.id));
+			panel.buttons.set(tab.id, button);
+			bar.append(button);
 		}
-		browser.style.cssText = "flex:1;min-height:0;width:100%;border:0;";
-		box.append(bar, browser);
+		let outside = html("button", buttonCSS + "margin-left:auto;", "↗");
+		outside.title = "Open in browser";
+		outside.addEventListener("click", () => Zotero.launchURL(panel.loaded.get(panel.active).outside));
+		let close = html("button", buttonCSS + "margin-right:0;", "✕");
+		close.title = "Close (Esc)";
+		close.addEventListener("click", () => this.hide(win));
+		bar.append(outside, close);
+		box.append(bar, note, pages);
+		box.addEventListener("keydown", (event) => {
+			if (event.key == "Escape" && !this.tabs.find(tab => tab.id == panel.active)?.ownsEsc) this.hide(win);
+		});
 
-		let panel = { box, browser, outside: "" };
-		outside.addEventListener("click", () => Zotero.launchURL(panel.outside));
-		close.addEventListener("click", () => this.keep ? this.toggle(win) : this.close(win));
 		this.makeDraggable(win, panel, bar, "");
 		let edge = "4px", corner = "12px";
 		for (let side of ["n", "s", "w", "e", "nw", "ne", "sw", "se"]) {
@@ -164,11 +234,11 @@ var WebPanel = class {
 	makeDraggable(win, panel, element, side) {
 		let start = null;
 		element.addEventListener("pointerdown", (event) => {
-			if (event.button || event.target.localName == "button") return;
+			if (event.button || event.target.closest("button")) return;
 			start = { x: event.clientX, y: event.clientY, rect: panel.rect };
 			element.setPointerCapture(event.pointerId);
-			// Or the web page would take the mouse
-			panel.browser.style.pointerEvents = "none";
+			// Or the web page would take the mouse (the pages inherit this)
+			panel.pages.style.pointerEvents = "none";
 		});
 		element.addEventListener("pointermove", (event) => {
 			if (!start) return;
@@ -177,7 +247,7 @@ var WebPanel = class {
 		let stop = () => {
 			if (!start) return;
 			start = null;
-			panel.browser.style.pointerEvents = "";
+			panel.pages.style.pointerEvents = "";
 			Zotero.Prefs.set(this.pref, JSON.stringify(panel.rect));
 		};
 		element.addEventListener("pointerup", stop);

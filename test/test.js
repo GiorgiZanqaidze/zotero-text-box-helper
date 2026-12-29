@@ -157,17 +157,15 @@ async function testWords(words) {
 	assert.equal(words.enabled, true);
 }
 
-function testYouGlish(youglish, claude, google) {
-	assert.equal(youglish.clean(" “Trade-offs”, "), "Trade-offs");
-	assert.equal(youglish.clean("lags\nbehind"), "lags behind");
-	assert.equal(youglish.clean("this selection has many more words than one search needs"), "");
-	assert.equal(youglish.clean("..."), "");
-	assert.equal(youglish.url("lags behind?"), "https://youglish.com/pronounce/lags%20behind%3F/english");
+function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
+	assert.equal(YouGlish.accept(" “Trade-offs”, "), "Trade-offs");
+	assert.equal(YouGlish.accept("lags\nbehind"), "lags behind");
+	assert.equal(YouGlish.accept("this selection has many more words than one search needs"), "");
+	assert.equal(YouGlish.accept("..."), "");
+	assert.equal(YouGlish.url("lags behind?"), "https://youglish.com/pronounce/lags%20behind%3F/english");
 
-	// Only in the right-click menus, and nothing opens before the click
-	assert.deepEqual(listeners.map(l => l.type), ["createViewContextMenu", "createAnnotationContextMenu",
-		"renderToolbar", "createViewContextMenu", "createAnnotationContextMenu",
-		"createViewContextMenu", "createAnnotationContextMenu"]);
+	assert.deepEqual(listeners.map(l => l.type),
+		["renderToolbar", "createViewContextMenu", "createAnnotationContextMenu"]);
 	assert.ok(listeners.every(l => l.id == "test-id"));
 	let page = {
 		id: 1,
@@ -180,72 +178,119 @@ function testYouGlish(youglish, claude, google) {
 		_pdfPages: { 0: { chars: letters("we strive hard") } },
 		_selectionRanges: [],
 	};
-	let reader = { type: "pdf", itemID: 1, _internalReader: { _primaryView: view } };
+	let reader = { type: "pdf", itemID: 1, _window: "win", _internalReader: { _primaryView: view } };
 	let menu = (x, y) => {
 		let items = [];
-		listeners[0].handler({ reader, params: { x, y }, append: item => items.push(item) });
+		listeners[1].handler({ reader, params: { x, y }, append: item => items.push(item) });
 		return items;
 	};
+
+	// A fake panel that only writes down what it is told
+	let pages = {}, said = [], visible = "";
+	let panel = Lookup.panel;
+	let real = { showTab: panel.onTab };
+	YouGlish.allowSound = () => {};
+	panel.page = (win, id) => pages[id];
+	panel.visible = () => visible;
+	panel.load = (win, id, { uri, outside, about }) => {
+		pages[id] = { uri: decodeURIComponent(uri), outside, about, browser: { focus() {}, currentURI: { spec: uri } } };
+		visible = id;
+	};
+	panel.show = (win, id) => { visible = id; };
+	panel.hide = () => { visible = ""; };
+	panel.say = (win, text) => said.push(text);
+
+	// Right-click: nothing opens before the click
 	let items = menu(100 + 25, 40 + 10 + 95);
-	assert.deepEqual(items.map(i => i.label), ["Search “strive” on YouGlish"]);
-	assert.deepEqual(launched, []);
-	let shown = [];
-	youglish.allowSound = () => {};
-	youglish.panel.show = (win, uri, outside) => shown.push([win, uri, outside]);
-	reader._window = "reader window";
+	assert.deepEqual(items.map(i => i.label), ["Explain “strive” with Google (G)", "Hear “strive” on YouGlish (Y)", "Ask Claude about “strive” (C)"]);
+	assert.deepEqual(pages, {});
 	items[0].onCommand();
-	assert.deepEqual(shown, [["reader window", "root/youglish.html#strive", "https://youglish.com/pronounce/strive/english"]]);
-	assert.deepEqual(launched, []);
+	assert.equal(pages.google.uri, "https://www.google.com/search?udm=50&hl=en&q=What does “strive” mean here? "
+		+ "Use simple English and give synonyms. The sentence: “we strive hard”");
+	items[1].onCommand();
+	assert.equal(pages.youglish.uri, "root/youglish.html#strive");
+	assert.equal(pages.youglish.outside, "https://youglish.com/pronounce/strive/english");
+	items[2].onCommand();
+	assert.ok(pages.claude.uri.startsWith("https://claude.ai/new?q=What does “strive” mean here?"));
+	assert.ok(pages.claude.uri.includes("The sentence: “we strive hard”"));
+	assert.equal(menu(100 + 25, 40 + 10 + 300).length, 0);
+
+	// Keys
+	let used;
+	let press = (key, more = {}) => {
+		used = false;
+		Lookup.onKey(reader, {
+			key, code: "Key" + key.toUpperCase(), target: { closest: () => null },
+			preventDefault() { used = true; }, stopPropagation() {}, ...more,
+		});
+		return used;
+	};
+	pages = {};
+	Lookup.last.clear();
+	assert.equal(press("g"), false);
+	Lookup.mouse = { view, x: 25, y: 10 + 95 };
+	assert.equal(press("g"), true);
+	assert.equal(pages.google.about, "strive");
+	assert.equal(visible, "google");
+	// Not while typing, not with Ctrl, and not other keys
+	pages = {};
+	assert.equal(press("g", { target: { closest: () => ({}) } }), false);
+	assert.equal(press("g", { ctrlKey: true }), false);
+	assert.equal(press("h"), false);
+	assert.deepEqual(pages, {});
+	// The Georgian keyboard
+	assert.equal(press("გ", { code: "KeyG" }), true);
+	assert.equal(pages.google.about, "strive");
+	// The mouse is over the panel: the last word again
+	Lookup.mouse = null;
+	assert.equal(press("y"), true);
+	assert.equal(pages.youglish.about, "strive");
+	press("Escape");
+	assert.equal(visible, "");
+	// Selected text wins over the mouse
+	view._selectionRanges = [{ collapsed: false, text: "strive hard", position: { pageIndex: 0, rects: [[15, 700, 70, 710]] } }];
+	press("g");
+	assert.equal(pages.google.about, "strive hard");
+	assert.ok(menu(100 + 25, 40 + 10 + 95)[1].label.includes("“strive hard”"));
+	view._selectionRanges = [];
+	// Turned off
+	prefs[Lookup.PREF_KEYS] = false;
+	assert.equal(press("g"), false);
+	delete prefs[Lookup.PREF_KEYS];
+
+	// Tabs show the same word. An open chat stays open, and gets the question.
+	real.showTab("win", "youglish");
+	assert.equal(pages.youglish.about, "strive hard");
+	assert.equal(ClaudeChat.inChat("https://claude.ai/new?q=a"), false);
+	assert.equal(ClaudeChat.inChat("https://claude.ai/login?a=b"), false);
+	assert.equal(ClaudeChat.inChat("https://claude.ai/"), false);
+	assert.equal(ClaudeChat.inChat("https://claude.ai/chat/123"), true);
+	let chat = pages.claude = { about: "old", browser: { currentURI: { spec: "https://claude.ai/chat/123" } } };
+	real.showTab("win", "claude");
+	assert.equal(visible, "claude");
+	assert.equal(said.length, 0);
+	let asked = [];
+	ClaudeChat.ask = (win, browser, lookup) => { asked.push(lookup.text); return "note"; };
+	press("c");
+	assert.equal(pages.claude, chat);
+	assert.deepEqual([asked, said], [["strive hard"], ["note"]]);
+
 	// If the panel can't open, the word opens in the browser
-	youglish.panel.show = () => { throw new Error("no panel"); };
-	items[0].onCommand();
-	assert.deepEqual(launched, ["https://youglish.com/pronounce/strive/english"]);
+	panel.load = () => { throw new Error("no panel"); };
+	press("y");
+	assert.deepEqual(launched, ["https://youglish.com/pronounce/strive%20hard/english"]);
 
 	// The panel can be moved and resized, but not lost
 	let win = { innerWidth: 1200, innerHeight: 800 }, rect = { left: 700, top: 150, width: 440, height: 600 };
-	let drag = (...args) => ({ ...youglish.panel.fit(youglish.panel.dragged(rect, ...args), win) });
+	let drag = (...args) => ({ ...panel.fit(panel.dragged(rect, ...args), win) });
 	assert.deepEqual(drag("", -100, 20), { ...rect, left: 600, top: 170 });
 	assert.deepEqual(drag("", 5000, 5000), { ...rect, left: 760, top: 200 });
 	assert.deepEqual(drag("se", 30, -100), { ...rect, width: 470, height: 500 });
-	assert.deepEqual(drag("nw", 5000, 5000), { left: 840, top: 350, width: 300, height: 400 });
+	assert.deepEqual(drag("nw", 5000, 5000), { left: 820, top: 350, width: 320, height: 400 });
 	assert.deepEqual(drag("nw", -5000, 0), { ...rect, left: 0, width: 1140 });
-	assert.deepEqual({ ...youglish.panel.savedRect(win) }, { left: 736, top: 176, width: 440, height: 600 });
-	prefs[youglish.panel.pref] = JSON.stringify(rect);
-	assert.deepEqual({ ...youglish.panel.savedRect(win) }, rect);
-	assert.equal(menu(100 + 25, 40 + 10 + 300).length, 0);
-	view._selectionRanges = [{ collapsed: false, text: "strive hard", position: { pageIndex: 0, rects: [[15, 700, 70, 710]] } }];
-	assert.deepEqual(menu(100 + 25, 40 + 10 + 95).map(i => i.label), ["Search “strive hard” on YouGlish"]);
-
-	// Claude: a new chat with a question, and only after a click
-	let asked = [];
-	claude.panel.show = (win, uri) => asked.push(decodeURIComponent(uri));
-	let claudeMenu = (x, y) => {
-		let items = [];
-		listeners[3].handler({ reader, params: { x, y }, append: item => items.push(item) });
-		return items;
-	};
-	items = claudeMenu(100 + 25, 40 + 10 + 95);
-	assert.deepEqual(items.map(i => i.label), ["Ask Claude about “strive hard”"]);
-	view._selectionRanges = [];
-	items = claudeMenu(100 + 25, 40 + 10 + 95);
-	assert.deepEqual(items.map(i => i.label), ["Ask Claude about “strive”"]);
-	assert.deepEqual(asked, []);
-	items[0].onCommand();
-	assert.equal(asked.length, 1);
-	assert.ok(asked[0].startsWith("https://claude.ai/new?q=What does “strive” mean here?"));
-	assert.ok(asked[0].includes("The sentence: “we strive hard”"));
-	assert.equal(claudeMenu(100 + 25, 40 + 10 + 300).length, 0);
-
-	// Google: the meaning in this sentence
-	let opened = [];
-	google.panel.show = (win, uri) => opened.push(decodeURIComponent(uri));
-	items = [];
-	listeners[5].handler({ reader, params: { x: 100 + 25, y: 40 + 10 + 95 }, append: item => items.push(item) });
-	assert.deepEqual(items.map(i => i.label), ["Explain “strive” with Google"]);
-	assert.deepEqual(opened, []);
-	items[0].onCommand();
-	assert.equal(opened[0], "https://www.google.com/search?udm=50&hl=en&q=What does “strive” mean here? "
-		+ "Use simple English and give synonyms. The sentence: “we strive hard”");
+	assert.deepEqual({ ...panel.savedRect(win) }, { left: 716, top: 156, width: 460, height: 620 });
+	prefs[panel.pref] = JSON.stringify(rect);
+	assert.deepEqual({ ...panel.savedRect(win) }, rect);
 }
 
 (async () => {
@@ -301,7 +346,7 @@ function testYouGlish(youglish, claude, google) {
 	}
 
 	await testWords(context.MyWords);
-	testYouGlish(context.YouGlish, context.ClaudeChat, context.GoogleMeaning);
+	testLookup(context);
 
 	context.shutdown();
 	assert.equal(observer, null);
