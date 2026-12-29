@@ -49,7 +49,7 @@ function textPosition(note, old, text) {
 	let top = old.rects[0][3];
 	let lines = text.split("\n");
 	let width = Math.ceil(measure(lines, fontSize) * 1.08) + 6;
-	// Extra room so that letters with tails (g, y, Georgian) are not cut off
+	// Extra room so that letters with tails (g, y) are not cut off
 	let height = Math.ceil(lines.length * fontSize * 1.4 + fontSize * 0.4);
 	return {
 		pageIndex: old.pageIndex,

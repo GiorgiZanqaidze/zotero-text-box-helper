@@ -50,7 +50,7 @@ It was tested in Chromium with the real reader of Zotero 10.0.11: clone zotero/r
 
 - **Erase the sticky note in its own transaction, after the new annotations are saved.** In one shared transaction, Zotero's reader handles the "add" event first, sees that the note is already gone from its list, and never removes the note's icon from the screen. (A longer delay did not help; 1.2.0 to 1.3.1 had this bug.)
 - **PDF coordinates start at the bottom left, y pointing up.** The JSON format uses the note's top-left corner with y pointing down. The conversion is `left + x`, `top - y`.
-- **Text boxes need extra height** (`1.4 * size` per line, plus `0.4 * size`). With less, letters with tails and Georgian letters are cut off.
+- **Text boxes need extra height** (`1.4 * size` per line, plus `0.4 * size`). With less, letters with tails are cut off.
 - `annotationType` must be set before the other annotation fields, and cannot be changed later.
 - `annotationColor` must be lowercase `#rrggbb`. `annotationSortIndex` must look like `00027|000100|00492`; it counts up inside one drawing to keep the parts in order.
 - Zotero limits an annotation position to 65,000 characters. The plugin stops at 60,000, and at 60 parts in one drawing.
