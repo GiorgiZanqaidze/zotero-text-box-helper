@@ -3,8 +3,8 @@
     "text-box-helper@local.example": {
       "updates": [
         {
-          "version": "1.15.0",
-          "update_link": "https://github.com/GiorgiZanqaidze/zotero-text-box-helper/releases/download/v1.15.0/text-box-helper.xpi",
+          "version": "1.16.0",
+          "update_link": "https://github.com/GiorgiZanqaidze/zotero-text-box-helper/releases/download/v1.16.0/text-box-helper.xpi",
           "applications": {
             "zotero": {
               "strict_min_version": "7.0",
