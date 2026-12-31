@@ -201,13 +201,15 @@ async function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 	};
 	context.Zotero.Utilities = { Internal: { copyTextToClipboard: text => { copied = text; }, getClipboard: () => copied } };
 	ClaudeChat.say = text => notes.push(text);
+	let toasts = [];
+	ClaudeChat.toast = (win, text) => toasts.push(text);
 	let realPaste = ClaudeChat.paste;
 	ClaudeChat.paste = async () => { if (canPaste) pasted.push(copied); return canPaste; };
 	let settle = () => new Promise(resolve => setTimeout(resolve, 5));
 
 	// Right-click: nothing opens before the click
 	let items = menu(100 + 25, 40 + 10 + 95);
-	assert.deepEqual(items.map(i => i.label), ["Explain “strive” with Google (G)", "Hear “strive” on YouGlish (Y)", "Ask Claude about “strive” (C)"]);
+	assert.deepEqual(items.map(i => i.label), ["Explain “strive” with Google (G)", "Hear “strive” on YouGlish (Y)", "Ask Claude about “strive” (C + X)"]);
 	assert.deepEqual(pages, {});
 	items[0].onCommand();
 	assert.equal(pages.google.uri, "https://www.google.com/search?udm=50&hl=en&q=What does “strive” mean here? "
@@ -219,7 +221,7 @@ async function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 	// No saved chat: a new chat, and the link brings the question
 	assert.deepEqual(opened, ["claude://claude.ai/new?q=What does “strive” mean here? Explain it shortly, in simple words.\n"
 		+ "The sentence: “we strive hard”"]);
-	assert.deepEqual([copied, pages.claude], ["", undefined]);
+	assert.deepEqual([copied, pages.claude, ClaudeChat.saved()], ["", undefined, []]);
 	assert.equal(menu(100 + 25, 40 + 10 + 300).length, 0);
 
 	// Keys
@@ -280,24 +282,74 @@ async function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 		assert.equal(ClaudeChat.link(link), "");
 	}
 
-	// The saved chat opens, and the question is pasted
+	// C only saves the word: Claude does not open
 	context.Zotero.Items.get = () => ({ getField: () => "My Book" });
 	prefs[ClaudeChat.PREF_CHAT] = chat;
 	opened = [];
 	visible = "";
+	assert.equal(press("x"), false);
+	view._selectionRanges = [{ collapsed: false, text: "strive hard", position: { pageIndex: 0, rects: [[15, 700, 70, 710]] } }];
+	assert.equal(press("c"), true);
 	assert.equal(press("c"), true);
 	await settle();
+	assert.deepEqual([opened, copied, ClaudeChat.saved().length], [[], "", 1]);
+	assert.equal(toasts[0], "Saved “strive hard” for Claude. C + X opens Claude.");
+	// X too late, or after another key, is not C + X
+	Lookup.lastC -= Lookup.COMBO;
+	assert.equal(press("x"), false);
+	press("c");
+	press("h");
+	assert.equal(press("x"), false);
+	assert.deepEqual(opened, []);
+	// C + X opens the saved chat, and the question is pasted. C may be held for long
+	press("c");
+	Lookup.lastC -= Lookup.COMBO;
+	press("c", { repeat: true });
+	assert.equal(press("x"), true);
+	assert.equal(press("x"), false);
+	await settle();
+	assert.deepEqual(ClaudeChat.saved(), []);
 	assert.deepEqual([opened, visible, notes], [[chat], "", []]);
 	assert.deepEqual(pasted, ["What does “strive hard” mean here? Explain it shortly, in simple words.\n"
 		+ "The sentence: “we strive hard”\nFrom: My Book, page 10"]);
+	// More words: one question
+	press("c");
+	view._selectionRanges = [];
+	Lookup.mouse = { view, x: 25, y: 10 + 95 };
+	press("c");
+	assert.equal(toasts.at(-1), "Saved “strive” for Claude (2 saved). C + X opens Claude.");
+	press("x");
+	await settle();
+	assert.equal(pasted[1], "Explain each of these shortly, in simple words, as it is used here.\n\n"
+		+ "1. “strive hard”\nThe sentence: “we strive hard”\nFrom: My Book, page 10\n\n"
+		+ "2. “strive”\nThe sentence: “we strive hard”\nFrom: My Book, page 10");
+	// Nothing under the mouse and nothing saved: only the chat opens
+	Lookup.mouse = null;
+	opened = [];
+	press("c");
+	press("x");
+	await settle();
+	assert.deepEqual([opened, pasted.length, ClaudeChat.saved()], [[chat], 2, []]);
+	// Too long for a link to a new chat: pasted
+	prefs[ClaudeChat.PREF_CHAT] = "";
+	for (let i = 0; i < 40; i++) ClaudeChat.save({ text: "word " + i, sentence: "A sentence with this word.", title: "My Book", page: "1" });
+	opened = [];
+	await ClaudeChat.ask();
+	assert.deepEqual([opened, pasted.length], [["claude://claude.ai/new"], 3]);
+	prefs[ClaudeChat.PREF_CHAT] = chat;
+	prefs[ClaudeChat.PREF_SAVED] = "broken";
+	assert.deepEqual(ClaudeChat.saved(), []);
+	Lookup.mouse = { view, x: 25, y: 10 + 95 };
 	// If that fails, the user is told to paste
 	canPaste = false;
 	press("c");
+	press("x");
 	await settle();
 	assert.equal(notes.length, 1);
 	// Claude Desktop is not installed: the browser
 	installed = false;
 	press("c");
+	press("x");
 	await settle();
 	assert.deepEqual(launched, [`https://claude.ai/chat/${id}`]);
 	assert.equal(notes.length, 2);
@@ -342,7 +394,7 @@ async function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 	// If the panel can't open, the word opens in the browser
 	panel.load = () => { throw new Error("no panel"); };
 	press("y");
-	assert.deepEqual(launched, ["https://youglish.com/pronounce/strive%20hard/english"]);
+	assert.deepEqual(launched, ["https://youglish.com/pronounce/strive/english"]);
 
 	// The panel can be moved and resized, but not lost
 	let win = { innerWidth: 1200, innerHeight: 800 }, rect = { left: 700, top: 150, width: 440, height: 600 };

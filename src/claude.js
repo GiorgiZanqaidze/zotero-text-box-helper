@@ -1,4 +1,7 @@
-/* Claude: ask about a word in the Claude Desktop app.
+/* Claude: ask about words in the Claude Desktop app.
+ *
+ * C only saves a word, so the user stays in the book. C + X opens Claude with all the
+ * saved words in one question.
  *
  * The user saves the link of one chat (Tools menu). Then a question goes into the text
  * box of that chat: a link can open a chat but can't bring text with it, so the question
@@ -13,6 +16,10 @@ var ClaudeChat = {
 	PREF_CHAT: "textBoxHelper.claudeChat",
 	// How long Claude needs to show the chat, in milliseconds
 	PREF_WAIT: "textBoxHelper.claudeWait",
+	// The words that wait for Claude, so that they are still there after a restart
+	PREF_SAVED: "textBoxHelper.claudeSaved",
+	// A longer link may not reach Claude
+	MAX_LINK: 1800,
 	menus: new Map(),
 
 	label(text) {
@@ -28,16 +35,55 @@ var ClaudeChat = {
 		return lines.join("\n");
 	},
 
-	// Opens the chat, with the question if there is one
-	async ask(lookup) {
+	questions(list) {
+		if (list.length < 2) return list.map(lookup => this.question(lookup)).join("");
+		return "Explain each of these shortly, in simple words, as it is used here.\n\n"
+			+ list.map(({ text, sentence, title, page }, i) => [
+				`${i + 1}. “${text}”`,
+				sentence && `The sentence: “${sentence}”`,
+				title && `From: ${title}${page ? `, page ${page}` : ""}`,
+			].filter(Boolean).join("\n")).join("\n\n");
+	},
+
+	// ---- Saved words ----
+
+	saved() {
+		try {
+			let list = JSON.parse(Zotero.Prefs.get(this.PREF_SAVED) || "[]");
+			return Array.isArray(list) ? list : [];
+		}
+		catch (e) {
+			return [];
+		}
+	},
+
+	// Saves a word for the next question. The same word in the same sentence counts once.
+	// Returns how many words are saved
+	save({ text, sentence, title, page }) {
+		let list = this.saved();
+		if (!list.some(old => old.text == text && old.sentence == sentence && old.title == title)) {
+			list.push({ text, sentence, title, page });
+			Zotero.Prefs.set(this.PREF_SAVED, JSON.stringify(list));
+		}
+		return list.length;
+	},
+
+	// Opens the chat, with a question about all the saved words if there are any
+	async ask() {
 		let chat = this.link(Zotero.Prefs.get(this.PREF_CHAT));
-		let question = lookup ? this.question(lookup) : "";
+		let question = this.questions(this.saved());
 		if (!chat) {
-			this.launch("claude://claude.ai/new" + (question ? "?q=" + encodeURIComponent(question) : ""));
-			return;
+			let link = "claude://claude.ai/new" + (question ? "?q=" + encodeURIComponent(question) : "");
+			if (link.length <= this.MAX_LINK) {
+				this.launch(link);
+				this.forget();
+				return;
+			}
+			chat = "claude://claude.ai/new";
 		}
 		if (question) Zotero.Utilities.Internal.copyTextToClipboard(question);
 		let opened = this.launch(chat);
+		this.forget();
 		if (!question) return;
 		let pasted = false;
 		try {
@@ -47,6 +93,10 @@ var ClaudeChat = {
 			Zotero.logError(e);
 		}
 		if (!pasted) this.say("Your question is copied. Press Ctrl+V in the chat.");
+	},
+
+	forget() {
+		Zotero.Prefs.set(this.PREF_SAVED, "");
 	},
 
 	// Opens a link of ours without Zotero's question "Open the claude link with Claude?".
@@ -81,6 +131,32 @@ var ClaudeChat = {
 		message.addDescription(text);
 		message.show();
 		message.startCloseTimer(6000);
+	},
+
+	// A short message in the Zotero window. A window of its own could take the keyboard
+	// from the book, and then the X of C + X would not arrive.
+	toast(win, text) {
+		this.hideToast();
+		let toast = win.document.createElementNS("http://www.w3.org/1999/xhtml", "div");
+		toast.className = "tbh-toast";
+		toast.textContent = text;
+		toast.style.cssText = "position:fixed;right:24px;bottom:24px;z-index:10001;max-width:360px;padding:8px 14px;"
+			+ "border-radius:8px;background:#333;color:#fff;font:13px sans-serif;pointer-events:none;"
+			+ "box-shadow:0 2px 12px rgba(0,0,0,.35);";
+		win.document.documentElement.append(toast);
+		this.shown = { toast, timer: setTimeout(() => this.hideToast(), 2500) };
+	},
+
+	hideToast() {
+		if (!this.shown) return;
+		clearTimeout(this.shown.timer);
+		try {
+			this.shown.toast.remove();
+		}
+		catch (e) {
+			// The window is already closed
+		}
+		this.shown = null;
 	},
 
 	// ---- Paste (Windows) ----
@@ -158,7 +234,7 @@ var ClaudeChat = {
 		let copied = Zotero.Utilities.Internal.getClipboard("text/plain") || "";
 		let input = { value: this.link(copied) ? copied.trim() : saved };
 		let ok = Services.prompt.prompt(win, title,
-			"Paste the link of a Claude chat. The key C then writes your question in this chat, "
+			"Paste the link of a Claude chat. The keys C + X then write your question in this chat, "
 			+ "in Claude Desktop. You read it and press Enter.\n\n"
 			+ "Leave it empty to ask every question in a new chat.", input, null, {});
 		if (!ok) return;
