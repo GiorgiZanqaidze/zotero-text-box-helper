@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Text Box Helper",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "description": "Lets an AI assistant add text boxes and drawings to PDFs, shows your notes when you point at them, plays words on YouGlish, explains them with Google, and asks Claude about them. Sends nothing by itself.",
   "author": "Giorgi Zankaidze",
   "homepage_url": "https://github.com/GiorgiZanqaidze/zotero-text-box-helper",
