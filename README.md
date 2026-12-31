@@ -33,6 +33,8 @@ You don't have to do anything special. A word is yours when you highlight or und
 
 Other forms are found too: *strive* also finds *strives* and *striving*. This works for English. In other languages, only the same form is found.
 
+**Notes without a click:** hold the mouse over any highlight, underline, sticky note or image annotation, and you see its comment.
+
 The marks are only on your screen. They are not saved in the PDF or in your library. To turn them off, use **Tools → Mark My Words in PDFs**.
 
 ## Look up a word
@@ -93,7 +95,7 @@ After about a second, the note becomes a text box.
 
 ## Privacy and safety
 
-- It changes only sticky notes with the tag `make-textbox` or `make-drawing`. For *My words* it reads your highlights, underlines and their comments, and changes nothing.
+- It changes only sticky notes with the tag `make-textbox` or `make-drawing`. For *My words* and the notes on hover it reads your annotations and their comments, and changes nothing.
 - When it converts a note, it **permanently erases that sticky note** and keeps the new annotation. If something goes wrong, the note stays.
 - It collects nothing and sends nothing by itself. Only when you press Y or choose the YouGlish menu item, the panel opens that word on youglish.com, which plays a YouTube video ([YouTube terms](https://www.youtube.com/t/terms)). G or the Google menu item sends the word and its sentence to Google. C or the Claude menu item opens Claude Desktop with your question. For a saved chat, the question is copied to your clipboard. It is sent only when you press Enter there. The plugin does not see your chat. Zotero itself checks this repository for updates, and so does the plugin when you choose **Update Text Box Helper**.
 - This plugin is not connected to YouGlish, Google or Anthropic in any way.
