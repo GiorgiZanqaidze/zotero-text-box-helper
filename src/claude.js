@@ -73,6 +73,7 @@ var ClaudeChat = {
 	reason(error) {
 		let text = String(error?.message || error);
 		if (/authenticat|log ?in/i.test(text)) return "Run this in a terminal: claude auth login";
+		if (/is not recognized as/.test(text)) return "Claude Code is not installed on this computer.";
 		return text.replace(/^Error: /, "").slice(0, 250);
 	},
 
@@ -80,8 +81,7 @@ var ClaudeChat = {
 	async runClaudeCode(args, text) {
 		let { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
 		let process = await Subprocess.call({
-			command: await this.claudeCode(Subprocess),
-			arguments: args,
+			...await this.claudeCode(Subprocess, args),
 			workdir: this.home(),
 			stderr: "stdout",
 		});
@@ -113,12 +113,20 @@ var ClaudeChat = {
 		return Services.dirsvc.get("Home", Components.interfaces.nsIFile).path;
 	},
 
-	async claudeCode(Subprocess) {
+	// How to start Claude Code -> { command, arguments }
+	async claudeCode(Subprocess, args) {
 		// Where the installer puts it. Zotero may have started before it was in PATH
 		let file = PathUtils.join(this.home(), ".local", "bin", Zotero.isWin ? "claude.exe" : "claude");
-		if (await IOUtils.exists(file)) return file;
+		if (await IOUtils.exists(file)) return { command: file, arguments: args };
+		if (Zotero.isWin) {
+			// npm installs claude.cmd. Subprocess.pathSearch misses it: it reads PATH, but
+			// Windows calls it Path. So cmd.exe finds it, as in a terminal. The arguments are
+			// only options and a checked session ID
+			let system = Services.dirsvc.get("SysD", Components.interfaces.nsIFile).path;
+			return { command: PathUtils.join(system, "cmd.exe"), arguments: ["/C", ["claude", ...args].join(" ")] };
+		}
 		try {
-			return await Subprocess.pathSearch("claude");
+			return { command: await Subprocess.pathSearch("claude"), arguments: args };
 		}
 		catch (e) {
 			throw new Error("Claude Code is not installed on this computer.");

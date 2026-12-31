@@ -380,16 +380,24 @@ async function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 		},
 	} }) };
 	context.Components.interfaces.nsIFile = {};
-	context.Services.dirsvc = { get: () => ({ path: "home" }) };
+	context.Services.dirsvc = { get: name => ({ path: name }) };
 	context.PathUtils = { join: (...parts) => parts.join("/") };
 	context.IOUtils = { exists: async () => true };
 	[output, exitCode] = ["Sent", 0];
 	await realRun.call(ClaudeChat, ["-p"], "--help");
-	assert.deepEqual([ran.command, [...ran.arguments], ran.text], ["home/.local/bin/claude.exe", ["-p"], "--help"]);
+	assert.deepEqual([ran.command, [...ran.arguments], ran.text], ["Home/.local/bin/claude.exe", ["-p"], "--help"]);
 	[output, exitCode] = ["Error: no", 1];
 	await assert.rejects(realRun.call(ClaudeChat, ["-p"], ""), /Error: no/);
+	// Installed with npm: cmd.exe finds it
 	context.IOUtils.exists = async () => false;
+	[output, exitCode] = ["Sent", 0];
+	await realRun.call(ClaudeChat, ["-p", "--cloud", "cse_1"], "a & b");
+	assert.deepEqual([ran.command, [...ran.arguments], ran.text], ["SysD/cmd.exe", ["/C", "claude -p --cloud cse_1"], "a & b"]);
+	assert.equal(ClaudeChat.reason(new Error("'claude' is not recognized as an internal or external command")),
+		"Claude Code is not installed on this computer.");
+	context.Zotero.isWin = false;
 	await assert.rejects(realRun.call(ClaudeChat, ["-p"], ""), /not installed/);
+	context.Zotero.isWin = true;
 
 	// Pasting: only into Claude, and only when no other key is held
 	let active, held, pressed, closed;
