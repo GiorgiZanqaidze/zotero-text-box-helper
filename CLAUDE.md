@@ -5,7 +5,7 @@ A small Zotero plugin that lets AI assistants add text boxes and drawings to PDF
 ## Files
 
 - `src/bootstrap.js`: text boxes, drawings, startup and shutdown. Plain JavaScript, no dependencies and no build step
-- `src/words.js`: "My words", which marks looked-up words everywhere in the PDF, and shows the comment of any annotation on hover
+- `src/notes.js`: shows the comment of an annotation on hover. It never marks other words: the owner had that ("My words", 1.3 to 1.13) and did not want it
 - `src/lookup.js`: look up a word with G (Google), Y (YouGlish) or C (Claude), or from the right-click menu. Finds the selected text or the word under the mouse, and its sentence. No popup button: the owner asked for that. The keys listen in the reader's windows, never while typing. Zotero itself uses H, S and (while reading aloud) U
 - `src/panel.js`: `WebPanel`, one floating panel with a tab for each service, in the Zotero window (the reader's own iframe blocks all web pages)
 - `src/google.js`, `src/youglish.js`: the two tabs of the panel: title, key, color and address
@@ -24,7 +24,7 @@ A small Zotero plugin that lets AI assistants add text boxes and drawings to PDF
 
 ```bash
 node test/test.js
-cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js panel.js youglish.js youglish.html claude.js google.js lookup.js update.js icon48.png icon96.png
+cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js notes.js panel.js youglish.js youglish.html claude.js google.js lookup.js update.js icon48.png icon96.png
 ```
 
 On Windows without `zip`, use any tool that puts all these files at the top level of the archive. The `.xpi` is a normal zip file.
@@ -38,12 +38,11 @@ On Windows without `zip`, use any tool that puts all these files at the top leve
 
 For drawings, `parseShape` checks the JSON, `build` turns each shape into strokes, `solid` and `shade` make fills out of pen strokes, and `drawing` groups strokes by color and width in three layers: shadows, fills, lines. Labels become text annotations.
 
-## How "My words" works
+## How the notes on hover work
 
-1. `load(itemID)` reads the highlights and underlines of the PDF. `parse` takes words and meanings from their comments (see "Word meanings" in `AI-INSTRUCTIONS.md`).
-2. Every 700 ms, `update()` goes through the open readers. For each rendered page without up-to-date marks it splits the page into words (`tokens`), finds matches (`find`) and draws a layer over the page (`drawLayer`).
-3. `stem` cuts English endings, so that *strive* also finds *striving*. Other languages match only the same form.
-4. One `mousemove` listener in each reader shows the meaning. The layer ignores the mouse, so that text selection keeps working.
+1. `load(itemID)` reads the annotations of the PDF that have a comment.
+2. Every 700 ms, `update()` goes through the open readers and gives each view its notes. `Zotero.Notifier` clears the cache when something changes.
+3. One `mousemove` listener in each view turns the mouse position into a place in the PDF (`Lookup.inView`) and shows the smallest note there. While an annotation is selected, Zotero shows its own popup, so the box stays hidden.
 
 Nothing is saved. It uses internal parts of the reader: `Zotero.Reader._readers`, `_internalReader._primaryView`, `_pages`, `_pdfPages[n].chars` and `originalPage.viewport.transform`. Check these first when a new Zotero version breaks it.
 

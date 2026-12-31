@@ -104,78 +104,43 @@ function letters(text) {
 	return chars;
 }
 
-async function testWords(words) {
+async function testNotes(hover, lookup) {
 	let plain = value => JSON.parse(JSON.stringify(value));
-
-	for (let group of [
-		["stride", "strides", "Strides"], ["strive", "strives", "striving", "strived"],
-		["lag", "lags", "lagging", "lagged"], ["facet", "facets"], ["embody", "embodies", "embodied"],
-		["approach", "approaches"], ["compliance", "Compliance"], ["rethink", "rethinking"],
-	]) {
-		assert.equal(new Set(group.map(w => words.stem(w))).size, 1, group.join());
-	}
-	assert.notEqual(words.stem("stride"), words.stem("strive"));
-	assert.notEqual(words.stem("process"), words.stem("proces"));
-	assert.equal(words.stem("κανόνες"), "κανόνες");
-
-	let parse = (text, comment) => plain(words.parse(text, comment));
-	assert.deepEqual(parse("strive", "strive: to try hard"), [{ term: "strive", meaning: "to try hard" }]);
-	assert.deepEqual(parse("Trade-offs.", "a compromise"), [{ term: "Trade-offs", meaning: "a compromise" }]);
-	assert.deepEqual(
-		parse("It does not wholly elucidate it.", "wholly: completely\nelucidate: explain\n\nMeaning: not clear"),
-		[{ term: "wholly", meaning: "completely" }, { term: "elucidate", meaning: "explain" }]
-	);
-	assert.deepEqual(parse("a long sentence with many words", "my own thoughts"), []);
-	assert.deepEqual(parse("strive", ""), []);
-
-	let annotation = (text, comment, rects = [[0, 0, 1, 1]]) => ({
-		annotationType: "underline",
-		annotationText: text,
-		annotationComment: comment,
-		annotationColor: "#ffd400",
-		annotationPosition: JSON.stringify({ pageIndex: 0, rects }),
+	let annotation = (type, comment, position) => ({
+		annotationType: type, annotationComment: comment, annotationPosition: JSON.stringify(position),
 	});
-	let search = async (annotations, text) => {
-		words.reset();
-		let id = notes.push({ getAnnotations: () => annotations }) - 1;
-		let vocabulary = await words.load(id);
-		return words.find(vocabulary, words.tokens(letters(text)), 0);
-	};
-	let found = await search(
-		[annotation("lags behind", "to be slower than the others"), annotation("trade-off", "giving up one thing to get another"), annotation("elucidate", "explain")],
-		"We were lagging behind. Trade-offs! One trade-\noff to eluci-\ndate. Behind lags nothing."
-	);
-	assert.deepEqual(found.map(f => f.entry.term), ["lags behind", "trade-off", "trade-off", "elucidate"]);
-	assert.deepEqual(found.map(f => f.rects.length), [1, 1, 2, 2]);
-
-	// The word that the user marked does not get a second mark
-	found = await search([annotation("strive", "try", [[0, 700, 30, 710]])], "strive and strive");
-	assert.equal(found.length, 1);
-
-	// Comments on hover: every kind with a hidden comment, also of long passages
-	words.reset();
-	let mixed = [
-		annotation("a long sentence with many words", "my <b>own</b> thoughts", [[0, 0, 9, 9], [0, 10, 9, 19]]),
-		{ annotationType: "note", annotationComment: "sticky", annotationPosition: '{"pageIndex":2,"rects":[[1,1,23,23]]}' },
-		{ annotationType: "highlight", annotationText: "strive", annotationComment: "strive: to try hard", annotationColor: "#2ea8e5",
-			annotationPosition: '{"pageIndex":3,"rects":[[5,5,9,9]],"nextPageRects":[[1,1,2,2]]}' },
-		{ annotationType: "text", annotationComment: "already visible", annotationPosition: '{"pageIndex":2,"rects":[[1,1,2,2]]}' },
-		{ annotationType: "ink", annotationComment: "", annotationPosition: '{"pageIndex":2,"paths":[]}' },
-		annotation("nothing", " "),
+	let list = [
+		annotation("underline", "my <b>own</b> thoughts", { pageIndex: 0, rects: [[0, 0, 100, 10], [0, 10, 100, 20]] }),
+		annotation("highlight", "strive: to try hard", { pageIndex: 0, rects: [[40, 0, 60, 10]], nextPageRects: [[1, 1, 2, 2]] }),
+		annotation("note", "sticky", { pageIndex: 2, rects: [[1, 1, 23, 23]] }),
+		annotation("image", "x".repeat(900), { pageIndex: 3, rects: [[1, 1, 23, 23]] }),
+		// Visible anyway, empty or broken
+		annotation("text", "already visible", { pageIndex: 2, rects: [[1, 1, 2, 2]] }),
+		annotation("ink", "", { pageIndex: 2, paths: [] }),
+		annotation("highlight", " ", { pageIndex: 2, rects: [[1, 1, 2, 2]] }),
+		{ annotationType: "highlight", annotationComment: "broken", annotationPosition: "{" },
 	];
-	let mixedID = notes.push({ getAnnotations: () => mixed }) - 1;
-	let expected = [[0, 2, "my own thoughts"], [2, 1, "sticky"], [3, 1, "strive: to try hard"], [4, 1, "strive: to try hard"]];
-	let seen = async () => plain((await words.load(mixedID)).notes).map(n => [n.page, n.rects.length, n.text]);
-	assert.deepEqual(await seen(), expected);
-	assert.equal((await words.load(mixedID)).terms.size, 1);
+	hover.reset();
+	let id = notes.push({ getAnnotations: () => list }) - 1;
+	let found = await hover.load(id);
+	assert.equal(found.length, 5);
+	let at = (pageIndex, x, y) => hover.at(found, { pageIndex, x, y })?.text;
+	assert.equal(at(0, 10, 5), "my own thoughts");
+	assert.equal(at(0, 50, 15), "my own thoughts");
+	// The word wins over the sentence around it
+	assert.equal(at(0, 50, 5), "strive: to try hard");
+	assert.equal(at(1, 1.5, 1.5), "strive: to try hard");
+	assert.equal(at(2, 12, 12), "sticky");
+	assert.equal(at(3, 12, 12).length, 701);
+	assert.equal(at(0, 50, 50), undefined);
+	assert.equal(await hover.load(id), found);
+	list.pop();
+	hover.reset();
+	assert.notEqual(await hover.load(id), found);
 
-	// Turning the marks off keeps the notes
-	words.toggle(false);
-	assert.equal(words.enabled, false);
-	assert.deepEqual(await seen(), expected);
-	assert.equal((await words.load(mixedID)).terms.size, 0);
-	words.toggle(true);
-	assert.equal(words.enabled, true);
+	// Words split over two lines, for the lookup keys
+	let words = plain(lookup.tokens(letters("One trade-\noff to eluci-\ndate it."))).map(t => [t.text, t.rects.length]);
+	assert.deepEqual(words.filter(([, n]) => n == 2), [["tradeoff", 2], ["elucidate", 2]]);
 }
 
 async function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
@@ -480,7 +445,7 @@ async function testUpdate(updater) {
 		assert.equal(r.errors.length, 1, comment);
 	}
 
-	await testWords(context.MyWords);
+	await testNotes(context.HoverNotes, context.Lookup);
 	await testLookup(context);
 	await testUpdate(context.Updater);
 

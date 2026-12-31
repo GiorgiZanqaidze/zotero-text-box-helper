@@ -51,12 +51,7 @@ A shape is `[kind, numbers..., "label", {options}]`. The label and the options m
 
 ## Word meanings
 
-The plugin also marks words that the user has looked up, everywhere in the same PDF, and shows the meaning on hover. It finds them in the comments of highlights and underlines. When the user asks for the meaning or translation of a word, write the comment so that the plugin understands it:
-
-- One word or short phrase marked: `strive: to try very hard`
-- A longer passage marked: one line for each word, `word: meaning`. The word must appear in the marked text.
-
-Use at most 3 words before the colon. Put other explanations on their own lines.
+The comment of a highlight, underline or sticky note appears when the user points at it. When the user asks for the meaning of a word, highlight the word and write a short comment, for example `strive: to try very hard`.
 
 ## Update the plugin
 

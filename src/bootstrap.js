@@ -21,7 +21,7 @@
  *
  * All parts are saved in one step. After that, the sticky note is erased.
  *
- * Two separate features: words.js marks words that the user has looked up, and
+ * Two separate features: notes.js shows the comment of an annotation on hover, and
  * lookup.js opens a word on Google (google.js) or YouGlish (youglish.js) in a panel
  * (panel.js), or asks about it in Claude Desktop (claude.js).
  */
@@ -469,7 +469,7 @@ async function convert(id) {
 }
 
 function startup({ id, rootURI }) {
-	Services.scriptloader.loadSubScript(rootURI + "words.js");
+	Services.scriptloader.loadSubScript(rootURI + "notes.js");
 	Services.scriptloader.loadSubScript(rootURI + "panel.js");
 	Services.scriptloader.loadSubScript(rootURI + "youglish.js");
 	Services.scriptloader.loadSubScript(rootURI + "claude.js");
@@ -487,29 +487,27 @@ function startup({ id, rootURI }) {
 			if (event == "add" || event == "modify") {
 				for (let id of ids) convert(id);
 			}
-			MyWords.reset();
+			HoverNotes.reset();
 		},
 	}, ["item"], "text-box-helper");
 	for (let win of Zotero.getMainWindows()) onMainWindowLoad({ window: win });
-	MyWords.start();
+	HoverNotes.start();
 }
 
 function shutdown() {
 	if (observerID) Zotero.Notifier.unregisterObserver(observerID);
 	observerID = null;
-	MyWords.stop();
+	HoverNotes.stop();
 	Lookup.stop();
-	for (let win of [...MyWords.menus.keys()]) onMainWindowUnload({ window: win });
+	for (let win of [...Updater.menus.keys()]) onMainWindowUnload({ window: win });
 }
 
 function onMainWindowLoad({ window }) {
-	MyWords.addMenu(window);
 	ClaudeChat.addMenu(window);
 	Updater.addMenu(window);
 }
 
 function onMainWindowUnload({ window }) {
-	MyWords.removeMenu(window);
 	ClaudeChat.removeMenu(window);
 	Updater.removeMenu(window);
 }
