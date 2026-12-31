@@ -143,7 +143,7 @@ var Lookup = {
 					if (!this.hooks.has(outer)) this.hook(outer, { keydown: event => this.onKey(reader, event) });
 				}
 				for (let view of this.views(reader)) {
-					let win = view._iframeWindow && MyWords.safe(view._iframeWindow);
+					let win = view._iframeWindow && this.safe(view._iframeWindow);
 					if (!win) continue;
 					windows.add(win);
 					if (this.hooks.has(win)) continue;
@@ -225,7 +225,7 @@ var Lookup = {
 				return this.selection(reader);
 			}
 			let chars = view._pdfPages[point.pageIndex]?.chars;
-			let token = chars && MyWords.tokens(chars).find(token => this.inside(token.rects, point));
+			let token = chars && this.tokens(chars).find(token => this.inside(token.rects, point));
 			let text = token && YouGlish.accept(token.text);
 			if (text) return { text, sentence: this.sentence(chars, point), page: this.pageLabel(view, point.pageIndex) };
 		}
@@ -255,6 +255,57 @@ var Lookup = {
 		let { mouse } = this;
 		if (!mouse || !this.views(reader).includes(mouse.view)) return null;
 		return this.find(reader, view => view == mouse.view && this.inView(view, mouse.x, mouse.y));
+	},
+
+	// Letters from Zotero's PDF reader -> [{ text, rects }] in PDF coordinates
+	tokens(chars) {
+		let tokens = [], text = "", rects = [], open = false;
+		let finish = () => {
+			if (text) tokens.push({ text, rects });
+			text = "";
+			rects = [];
+			open = false;
+		};
+		for (let i = 0; i < chars.length; i++) {
+			let char = chars[i];
+			// A hyphen at the end of a line: the word goes on in the next line
+			if (char.ignorable) {
+				open = false;
+				continue;
+			}
+			let c = char.c;
+			if (!/^[\p{L}\p{M}\p{N}]+$/u.test(c.normalize("NFKC"))) {
+				finish();
+				continue;
+			}
+			text += c;
+			let r = char.rect;
+			let box = [Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.max(r[0], r[2]), Math.max(r[1], r[3])];
+			let last = rects[rects.length - 1];
+			if (open && last) {
+				last[0] = Math.min(last[0], box[0]);
+				last[1] = Math.min(last[1], box[1]);
+				last[2] = Math.max(last[2], box[2]);
+				last[3] = Math.max(last[3], box[3]);
+			}
+			else {
+				rects.push(box);
+				open = true;
+			}
+			if (char.spaceAfter || char.lineBreakAfter || char.paragraphBreakAfter) finish();
+		}
+		finish();
+		return tokens;
+	},
+
+	// The safe view of an object that belongs to a web page
+	safe(object) {
+		try {
+			return Components.utils.unwaiveXrays(object);
+		}
+		catch (e) {
+			return object;
+		}
 	},
 
 	ranges(view) {
@@ -319,7 +370,7 @@ var Lookup = {
 	// Position in the reader window -> { pageIndex, x, y } in PDF coordinates
 	toPage(view, x, y) {
 		if (!view._iframe) return null;
-		let frame = MyWords.safe(view._iframe).getBoundingClientRect();
+		let frame = this.safe(view._iframe).getBoundingClientRect();
 		x -= frame.left;
 		y -= frame.top;
 		if (x < 0 || y < 0 || x > frame.width || y > frame.height) return null;
@@ -331,7 +382,7 @@ var Lookup = {
 		if (!view._pages) return null;
 		for (let i = 0; i < view._pages.length; i++) {
 			let page = view._pages[i].originalPage;
-			let div = MyWords.safe(page.div);
+			let div = this.safe(page.div);
 			let box = div.getBoundingClientRect();
 			if (x < box.left || x > box.right || y < box.top || y > box.bottom) continue;
 			let [a, b, c, d, e, f] = Array.from({ length: 6 }, (_, j) => page.viewport.transform[j]);

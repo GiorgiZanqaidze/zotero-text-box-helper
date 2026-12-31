@@ -2,7 +2,7 @@
 
 # Text Box Helper for Zotero
 
-Let your AI assistant write and draw in your PDFs, and see the meaning of every word you have looked up.
+Let your AI assistant write and draw in your PDFs, and look up words while you read.
 
 Many Zotero connectors for AI (MCP servers) can add highlights and sticky notes, but not text boxes or drawings. This small plugin fills that gap. The AI adds a sticky note with a special tag, and the plugin turns it into a real Zotero annotation at the same place.
 
@@ -20,22 +20,9 @@ Many Zotero connectors for AI (MCP servers) can add highlights and sticky notes,
 
 The results are normal Zotero text and ink annotations. You can move, recolor or delete them.
 
-## My words
+## See your notes without a click
 
-Reading in a foreign language? Look up a word once, and the plugin marks it **everywhere in the PDF**. Move the mouse over a mark to see its meaning.
-
-![Marked words with their meaning](docs/my-words.png)
-
-You don't have to do anything special. A word is yours when you highlight or underline it and write a comment:
-
-- Mark one word or a short phrase (up to 3 words) and write the meaning as the comment.
-- Or mark a whole sentence and write one word per line, like `elucidate: to explain clearly`.
-
-Other forms are found too: *strive* also finds *strives* and *striving*. This works for English. In other languages, only the same form is found.
-
-**Notes without a click:** hold the mouse over any highlight, underline, sticky note or image annotation, and you see its comment.
-
-The marks are only on your screen. They are not saved in the PDF or in your library. To turn them off, use **Tools → Mark My Words in PDFs**.
+Hold the mouse over a highlight, an underline, a sticky note or an image annotation, and its comment appears. Click it to edit it in Zotero, as always.
 
 ## Look up a word
 
@@ -95,7 +82,7 @@ After about a second, the note becomes a text box.
 
 ## Privacy and safety
 
-- It changes only sticky notes with the tag `make-textbox` or `make-drawing`. For *My words* and the notes on hover it reads your annotations and their comments, and changes nothing.
+- It changes only sticky notes with the tag `make-textbox` or `make-drawing`. To show your notes it reads your annotations and their comments, and changes nothing.
 - When it converts a note, it **permanently erases that sticky note** and keeps the new annotation. If something goes wrong, the note stays.
 - It collects nothing and sends nothing by itself. Only when you press Y or choose the YouGlish menu item, the panel opens that word on youglish.com, which plays a YouTube video ([YouTube terms](https://www.youtube.com/t/terms)). G or the Google menu item sends the word and its sentence to Google. C or the Claude menu item opens Claude Desktop with your question. For a saved chat, the question is copied to your clipboard. It is sent only when you press Enter there. The plugin does not see your chat. Zotero itself checks this repository for updates, and so does the plugin when you choose **Update Text Box Helper**.
 - This plugin is not connected to YouGlish, Google or Anthropic in any way.
@@ -106,7 +93,7 @@ After about a second, the note becomes a text box.
 
 - One drawing becomes several annotations: one for each color and pen width, and one for each label. The limit is 60.
 - Fills are made of pen strokes, so they cover the text under them. Draw in empty space.
-- *My words* finds words on the pages you open, in PDFs only, and only with words from the same PDF. It uses internal parts of Zotero's reader, so a Zotero update could break it until the plugin is updated.
+- Looking up words and showing notes work only in PDFs. They use internal parts of Zotero's reader, so a Zotero update could break them until the plugin is updated.
 - In a synced or group library, install the plugin on one computer only, or the same note could be converted twice.
 
 ## Development
@@ -115,7 +102,7 @@ No dependencies and no build tools, only Node.js for the tests.
 
 ```bash
 node test/test.js
-cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js words.js panel.js youglish.js youglish.html claude.js google.js lookup.js update.js icon48.png icon96.png
+cd src && zip -X ../text-box-helper.xpi manifest.json bootstrap.js notes.js panel.js youglish.js youglish.html claude.js google.js lookup.js update.js icon48.png icon96.png
 ```
 
 For a new release, change the version in `src/manifest.json` and in `updates.json` (also in its link), then attach the new `.xpi` to a GitHub release.
