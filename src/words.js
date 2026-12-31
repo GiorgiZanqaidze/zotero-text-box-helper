@@ -6,6 +6,8 @@
  *   1. The marked text is short (up to 3 words): the comment is its meaning.
  *   2. Comment lines like "word: meaning", if the word is in the marked text.
  *
+ * It also shows the comment of an annotation when the mouse is over it, without a click.
+ *
  * The marks are only drawn on the screen. Nothing is saved in the PDF or in
  * the Zotero library, so turning them off leaves no trace.
  */
@@ -14,6 +16,9 @@ var MyWords = {
 	LAYER: "tbh-words",
 	MAX_TERM_WORDS: 3,
 	MAX_MARKS: 300,
+	// These can have a comment that is not visible on the page
+	NOTE_TYPES: ["highlight", "underline", "note", "image"],
+	MAX_NOTE: 700,
 
 	version: 1,
 	cache: new Map(),
@@ -39,8 +44,8 @@ var MyWords = {
 
 	toggle(on) {
 		Zotero.Prefs.set(this.PREF, on);
-		if (on) this.update();
-		else this.clear();
+		this.reset();
+		this.update();
 	},
 
 	// Annotations changed, so read the words again
@@ -110,10 +115,14 @@ var MyWords = {
 		let cached = this.cache.get(itemID);
 		if (cached) return cached;
 		let version = this.version;
-		let result = { key: "", terms: new Map(), sources: [] };
+		let result = { key: "", terms: new Map(), sources: [], notes: [] };
 		let attachment = await Zotero.Items.getAsync(itemID);
-		let annotations = attachment.getAnnotations().filter(
-			a => ["highlight", "underline"].includes(a.annotationType) && a.annotationComment
+		let commented = attachment.getAnnotations().filter(
+			a => this.NOTE_TYPES.includes(a.annotationType) && a.annotationComment?.trim()
+		);
+		for (let annotation of commented) result.notes.push(...this.note(annotation));
+		let annotations = commented.filter(
+			a => this.enabled && ["highlight", "underline"].includes(a.annotationType)
 		);
 		for (let annotation of annotations) {
 			let entries = this.parse(annotation.annotationText, annotation.annotationComment);
@@ -142,9 +151,24 @@ var MyWords = {
 			}
 		}
 		// Changes only when the words change, so that pages are not redrawn for nothing
-		result.key = JSON.stringify([[...result.terms], result.sources]);
+		result.key = JSON.stringify([[...result.terms], result.sources, result.notes]);
 		if (version == this.version) this.cache.set(itemID, result);
 		return result;
+	},
+
+	// One annotation -> where it is and its comment: [{ page, rects, text }]
+	note({ annotationComment, annotationPosition }) {
+		let text = annotationComment.replace(/<\/?(i|b|sub|sup)>/g, "").trim();
+		if (text.length > this.MAX_NOTE) text = text.slice(0, this.MAX_NOTE) + "…";
+		try {
+			let { pageIndex, rects, nextPageRects } = JSON.parse(annotationPosition);
+			let found = [{ page: pageIndex, rects, text }];
+			if (nextPageRects) found.push({ page: pageIndex + 1, rects: nextPageRects, text });
+			return found.filter(note => note.rects?.length);
+		}
+		catch (e) {
+			return [];
+		}
 	},
 
 	// ---- Finding words on a page ----
@@ -239,7 +263,7 @@ var MyWords = {
 	// ---- Drawing ----
 
 	async update() {
-		if (this.running || !this.enabled) return;
+		if (this.running) return;
 		this.running = true;
 		try {
 			for (let reader of Zotero.Reader._readers) {
@@ -273,7 +297,7 @@ var MyWords = {
 
 	updateView(view, vocabulary) {
 		let win = this.safe(view._iframeWindow);
-		this.hook(win);
+		this.hook(win, view);
 		for (let i = 0; i < view._pages.length; i++) {
 			let pageView = view._pages[i].originalPage;
 			let pageIndex = pageView.id - 1;
@@ -288,33 +312,45 @@ var MyWords = {
 				? this.find(vocabulary, this.tokens(chars), pageIndex)
 				: [];
 			if (layer) layer.remove();
-			this.drawLayer(div, found, transform, signature);
+			let notes = vocabulary.notes.filter(note => note.page == pageIndex);
+			this.drawLayer(div, found, notes, transform, signature);
 		}
 	},
 
-	drawLayer(div, found, [a, b, c, d, e, f], signature) {
+	drawLayer(div, found, notes, [a, b, c, d, e, f], signature) {
 		let doc = div.ownerDocument;
 		let layer = doc.createElement("div");
 		layer.className = this.LAYER;
 		layer.setAttribute("aria-hidden", "true");
 		// Clicks and text selection go through to the page
 		layer.style.cssText = "position:absolute;inset:0;pointer-events:none;overflow:hidden;";
+		// PDF coordinates -> pixels on the page
+		let toBox = ([x1, y1, x2, y2]) => {
+			let xs = [a * x1 + c * y1 + e, a * x2 + c * y2 + e];
+			let ys = [b * x1 + d * y1 + f, b * x2 + d * y2 + f];
+			return { left: Math.min(...xs), top: Math.min(...ys), width: Math.abs(xs[0] - xs[1]), height: Math.abs(ys[0] - ys[1]) };
+		};
 		let marks = [];
 		for (let { entry, rects } of found) {
+			let text = `${entry.term}\n${entry.meaning}`;
 			let color = /^#[0-9a-f]{6}$/i.test(entry.color) ? entry.color : "#ffd400";
-			for (let [x1, y1, x2, y2] of rects) {
-				let xs = [a * x1 + c * y1 + e, a * x2 + c * y2 + e];
-				let ys = [b * x1 + d * y1 + f, b * x2 + d * y2 + f];
-				let left = Math.min(...xs), top = Math.min(...ys);
-				let width = Math.abs(xs[0] - xs[1]), height = Math.abs(ys[0] - ys[1]);
+			for (let rect of rects) {
+				let { left, top, width, height } = toBox(rect);
 				let mark = doc.createElement("div");
 				mark.style.cssText = `position:absolute;box-sizing:border-box;left:${left}px;top:${top}px;`
 					+ `width:${width}px;height:${height + 2}px;`
 					+ `background:${color}26;border-bottom:2px dotted ${color};border-radius:2px;`;
 				layer.appendChild(mark);
-				marks.push({ left, top, right: left + width, bottom: top + height + 2, entry });
+				marks.push({ left, top, right: left + width, bottom: top + height + 2, text });
 			}
 		}
+		// A note is already visible as an annotation, so it is not drawn. Small ones come
+		// first, so that a word wins over a sentence around it.
+		let boxes = notes.flatMap(({ rects, text }) => rects.map((rect) => {
+			let { left, top, width, height } = toBox(rect);
+			return { left, top, right: left + width, bottom: top + height + 2, text, note: true, size: width * height };
+		}));
+		marks.push(...boxes.sort((one, two) => one.size - two.size));
 		this.signatures.set(layer, signature);
 		this.marks.set(layer, marks);
 		div.appendChild(layer);
@@ -322,7 +358,7 @@ var MyWords = {
 
 	// ---- Meaning on hover ----
 
-	hook(win) {
+	hook(win, view) {
 		for (let hook of this.hooked) {
 			if (hook.win === win) return;
 			// Forget closed tabs
@@ -342,9 +378,11 @@ var MyWords = {
 		doc.body.appendChild(tip);
 		let shown = null;
 		let onMove = (event) => {
-			let entry = event.buttons ? null : this.entryAt(doc, event.clientX, event.clientY);
-			if (entry) {
-				if (entry !== shown) tip.textContent = `${entry.term}\n${entry.meaning}`;
+			let mark = event.buttons ? null : this.markAt(doc, event.clientX, event.clientY);
+			// After a click, Zotero shows the note itself
+			if (mark?.note && view._selectedAnnotationIDs?.length) mark = null;
+			if (mark) {
+				if (mark !== shown) tip.textContent = mark.text;
 				tip.style.display = "block";
 				let box = tip.getBoundingClientRect();
 				let left = Math.min(event.clientX + 12, win.innerWidth - box.width - 8);
@@ -356,29 +394,28 @@ var MyWords = {
 			else if (shown) {
 				tip.style.display = "none";
 			}
-			shown = entry;
+			shown = mark;
 		};
 		let hide = () => {
 			tip.style.display = "none";
 			shown = null;
 		};
 		let listeners = [
-			[win, "mousemove", onMove], [win, "scroll", hide], [win, "blur", hide],
+			[win, "mousemove", onMove], [win, "scroll", hide], [win, "blur", hide], [win, "pointerdown", hide],
 			[doc.documentElement, "mouseleave", hide],
 		];
 		for (let [target, type, listener] of listeners) target.addEventListener(type, listener, true);
 		this.hooked.add({ win, listeners, tip });
 	},
 
-	entryAt(doc, x, y) {
+	markAt(doc, x, y) {
 		for (let layer of doc.querySelectorAll("." + this.LAYER)) {
 			let box = layer.getBoundingClientRect();
 			if (x < box.left || x > box.right || y < box.top || y > box.bottom) continue;
 			let px = x - box.left, py = y - box.top;
-			let mark = (this.marks.get(layer) || []).find(
+			return (this.marks.get(layer) || []).find(
 				m => px >= m.left && px <= m.right && py >= m.top && py <= m.bottom
-			);
-			return mark ? mark.entry : null;
+			) || null;
 		}
 		return null;
 	},

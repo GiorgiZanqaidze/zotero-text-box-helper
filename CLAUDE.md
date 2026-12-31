@@ -5,7 +5,7 @@ A small Zotero plugin that lets AI assistants add text boxes and drawings to PDF
 ## Files
 
 - `src/bootstrap.js`: text boxes, drawings, startup and shutdown. Plain JavaScript, no dependencies and no build step
-- `src/words.js`: "My words", which marks looked-up words everywhere in the PDF
+- `src/words.js`: "My words", which marks looked-up words everywhere in the PDF, and shows the comment of any annotation on hover
 - `src/lookup.js`: look up a word with G (Google), Y (YouGlish) or C (Claude), or from the right-click menu. Finds the selected text or the word under the mouse, and its sentence. No popup button: the owner asked for that. The keys listen in the reader's windows, never while typing. Zotero itself uses H, S and (while reading aloud) U
 - `src/panel.js`: `WebPanel`, one floating panel with a tab for each service, in the Zotero window (the reader's own iframe blocks all web pages)
 - `src/google.js`, `src/youglish.js`: the two tabs of the panel: title, key, color and address

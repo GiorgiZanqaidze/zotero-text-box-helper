@@ -152,8 +152,28 @@ async function testWords(words) {
 	found = await search([annotation("strive", "try", [[0, 700, 30, 710]])], "strive and strive");
 	assert.equal(found.length, 1);
 
+	// Comments on hover: every kind with a hidden comment, also of long passages
+	words.reset();
+	let mixed = [
+		annotation("a long sentence with many words", "my <b>own</b> thoughts", [[0, 0, 9, 9], [0, 10, 9, 19]]),
+		{ annotationType: "note", annotationComment: "sticky", annotationPosition: '{"pageIndex":2,"rects":[[1,1,23,23]]}' },
+		{ annotationType: "highlight", annotationText: "strive", annotationComment: "strive: to try hard", annotationColor: "#2ea8e5",
+			annotationPosition: '{"pageIndex":3,"rects":[[5,5,9,9]],"nextPageRects":[[1,1,2,2]]}' },
+		{ annotationType: "text", annotationComment: "already visible", annotationPosition: '{"pageIndex":2,"rects":[[1,1,2,2]]}' },
+		{ annotationType: "ink", annotationComment: "", annotationPosition: '{"pageIndex":2,"paths":[]}' },
+		annotation("nothing", " "),
+	];
+	let mixedID = notes.push({ getAnnotations: () => mixed }) - 1;
+	let expected = [[0, 2, "my own thoughts"], [2, 1, "sticky"], [3, 1, "strive: to try hard"], [4, 1, "strive: to try hard"]];
+	let seen = async () => plain((await words.load(mixedID)).notes).map(n => [n.page, n.rects.length, n.text]);
+	assert.deepEqual(await seen(), expected);
+	assert.equal((await words.load(mixedID)).terms.size, 1);
+
+	// Turning the marks off keeps the notes
 	words.toggle(false);
 	assert.equal(words.enabled, false);
+	assert.deepEqual(await seen(), expected);
+	assert.equal((await words.load(mixedID)).terms.size, 0);
 	words.toggle(true);
 	assert.equal(words.enabled, true);
 }
