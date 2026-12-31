@@ -1,8 +1,8 @@
 /* Look up a word in the PDF: its meaning (Google), its sound (YouGlish), or ask Claude.
  *
  * Point at a word, or select text, and press G, Y or C. Or right-click it. Google and
- * YouGlish open in one panel with tabs (panel.js), and Esc closes it. C saves the word
- * for Claude, and C + X opens Claude Desktop (claude.js). Nothing is sent before that.
+ * YouGlish open in one panel with tabs (panel.js), and Esc closes it. C asks
+ * Claude, and C + X also opens the chat (claude.js). Nothing is sent before that.
  */
 var Lookup = {
 	PREF_KEYS: "textBoxHelper.lookupKeys",
@@ -77,7 +77,7 @@ var Lookup = {
 			if (!text) continue;
 			let short = text.length > 30 ? text.slice(0, 29) + "…" : text;
 			append({
-				label: `${service.label(short)} (${service == ClaudeChat ? "C + X" : service.key.toUpperCase()})`,
+				label: `${service.label(short)} (${service.key.toUpperCase()})`,
 				onCommand: () => this.open(reader, service, { ...found, text }),
 			});
 		}
@@ -85,22 +85,19 @@ var Lookup = {
 
 	// ---- Open ----
 
-	open(reader, service, found) {
-		this.load(this.window(reader), service, this.remember(reader, found));
-	},
-
-	remember(reader, { text, sentence, page }) {
+	open(reader, service, { text, sentence, page }) {
+		let win = this.window(reader);
 		// A long text is its own context
 		if (sentence == text || !sentence?.includes(text)) sentence = "";
 		let lookup = { text, sentence, page, title: this.title(reader), word: YouGlish.accept(text), reader };
-		this.last.set(this.window(reader), lookup);
-		return lookup;
+		this.last.set(win, lookup);
+		this.load(win, service, lookup);
 	},
 
 	load(win, service, lookup) {
 		if (service == ClaudeChat) {
-			ClaudeChat.save(lookup);
-			this.askClaude();
+			if (ClaudeChat.session()) ClaudeChat.send(win, lookup);
+			else ClaudeChat.ask(lookup).catch(e => Zotero.logError(e));
 			return;
 		}
 		if (service == YouGlish && !lookup.word) return;
@@ -116,18 +113,6 @@ var Lookup = {
 			Zotero.logError(e);
 			if (address) Zotero.launchURL(address.outside);
 		}
-	},
-
-	askClaude() {
-		ClaudeChat.hideToast();
-		ClaudeChat.ask().catch(e => Zotero.logError(e));
-	},
-
-	// C: the user stays in the book
-	saveForClaude(reader, found) {
-		let count = ClaudeChat.save(this.remember(reader, found));
-		let short = found.text.length > 30 ? found.text.slice(0, 29) + "…" : found.text;
-		ClaudeChat.toast(this.window(reader), `Saved “${short}” for Claude${count > 1 ? ` (${count} saved)` : ""}. C + X opens Claude.`);
 	},
 
 	// A click on a tab: the same word there
@@ -222,25 +207,23 @@ var Lookup = {
 				event.preventDefault();
 				event.stopPropagation();
 			};
-			let combo = letter == "x" && Date.now() - this.lastC < this.COMBO;
+			let background = !!ClaudeChat.session();
+			let combo = background && letter == "x" && Date.now() - this.lastC < this.COMBO;
 			this.lastC = letter == "c" ? Date.now() : -Infinity;
 			if (combo) {
 				use();
-				this.askClaude();
+				ClaudeChat.show();
 				return;
 			}
 			let service = this.services.find(service => service.key == letter);
 			if (!service) return;
 			let found = this.selection(reader) || this.pointed(reader);
-			if (service == ClaudeChat) {
-				use();
-				if (found) this.saveForClaude(reader, found);
-				return;
-			}
-			found ||= this.last.get(win);
-			if (!found) return;
+			// Never send an old word in the background
+			if (service != ClaudeChat || !background) found ||= this.last.get(win);
+			if (!found && service != ClaudeChat) return;
 			use();
-			this.open(reader, service, found);
+			if (found) this.open(reader, service, found);
+			else if (!background) ClaudeChat.ask().catch(e => Zotero.logError(e));
 		}
 		catch (e) {
 			Zotero.logError(e);

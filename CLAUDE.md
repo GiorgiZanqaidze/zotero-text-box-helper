@@ -6,10 +6,10 @@ A small Zotero plugin that lets AI assistants add text boxes and drawings to PDF
 
 - `src/bootstrap.js`: text boxes, drawings, startup and shutdown. Plain JavaScript, no dependencies and no build step
 - `src/notes.js`: shows the comment of an annotation on hover. It never marks other words: the owner had that ("My words", 1.3 to 1.13) and did not want it
-- `src/lookup.js`: look up a word with G (Google), Y (YouGlish) or C (save for Claude; C + X opens it), or from the right-click menu. Finds the selected text or the word under the mouse, and its sentence. No popup button: the owner asked for that. The keys listen in the reader's windows, never while typing. Zotero itself uses H, S and (while reading aloud) U
+- `src/lookup.js`: look up a word with G (Google), Y (YouGlish) or C (Claude; C + X also opens the chat), or from the right-click menu. Finds the selected text or the word under the mouse, and its sentence. No popup button: the owner asked for that. The keys listen in the reader's windows, never while typing. Zotero itself uses H, S and (while reading aloud) U
 - `src/panel.js`: `WebPanel`, one floating panel with a tab for each service, in the Zotero window (the reader's own iframe blocks all web pages)
 - `src/google.js`, `src/youglish.js`: the two tabs of the panel: title, key, color and address
-- `src/claude.js`: C saves words (pref `textBoxHelper.claudeSaved`) and does not leave Zotero: the owner asked for that. C + X asks about all of them in Claude Desktop, in the chat that the user saved (pref `textBoxHelper.claudeChat`). Only `claude://claude.ai/new` takes a `q`, so for a saved chat it copies the question and, on Windows, presses Ctrl+V with ctypes when `claude.exe` is the active window. It never presses Enter. `launchWithURI` skips Zotero's "Open the claude link?" question, for our own links only. No Claude panel or toolbar button and no API key: the owner does not want them
+- `src/claude.js`: asks Claude, in the chat that the user saved. With a session ID (pref `textBoxHelper.claudeSession`), C runs `claude -p --cloud <id>` with the question in stdin. That is the official way to send a message to a cloud session. The owner wants C to send at once, without Enter and without leaving the book (he did not like saving words for later), and C + X to open the chat too. Without a session ID it opens Claude Desktop: only `claude://claude.ai/new` takes a `q`, so for a saved chat (pref `textBoxHelper.claudeChat`) it copies the question and, on Windows, presses Ctrl+V with ctypes when `claude.exe` is the active window. It never presses Enter there. `launchWithURI` skips Zotero's "Open the claude link?" question, for our own links only. No Claude panel or toolbar button and no API key: the owner does not want them
 - `src/update.js`: updates this plugin on request, from the Tools menu or with a sticky note tagged `update-plugin`. Nothing may run after `install()`, because Zotero stops the old version there
 - `src/youglish.html`: the page in the YouGlish tab. It holds the YouGlish widget in an iframe, because the widget URL (`emb=1`) redirects to the full site outside a frame. The word comes after the `#`: the `<browser>` can run in another process, where `contentDocument` is null. Below 520px of height it loads the compact widget (no search box and title), and it limits the width so that the video doesn't push the captions out
 - `src/manifest.json`: plugin manifest
@@ -63,7 +63,7 @@ It was tested in Chromium with the real reader of Zotero 10.0.11: clone zotero/r
 - Never change the plugin ID `text-box-helper@local.example`. Installed copies would stop getting updates.
 - Never touch annotations that don't have one of the two tags.
 - Never run note content as code. It is data only.
-- No network requests and no data collection. The README promises this. The only exceptions are opening youglish.com and google.com in a panel (or the browser) and a chat in Claude Desktop when the user clicks or presses a key.
+- No network requests and no data collection. The README promises this. The only exceptions are opening youglish.com and google.com in a panel (or the browser) and a question to the user's own Claude chat when the user clicks or presses a key.
 - When the note format changes, update `AI-INSTRUCTIONS.md`, the comment at the top of `bootstrap.js` and the tests.
 
 ## Release checklist

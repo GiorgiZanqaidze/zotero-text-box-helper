@@ -201,15 +201,13 @@ async function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 	};
 	context.Zotero.Utilities = { Internal: { copyTextToClipboard: text => { copied = text; }, getClipboard: () => copied } };
 	ClaudeChat.say = text => notes.push(text);
-	let toasts = [];
-	ClaudeChat.toast = (win, text) => toasts.push(text);
 	let realPaste = ClaudeChat.paste;
 	ClaudeChat.paste = async () => { if (canPaste) pasted.push(copied); return canPaste; };
 	let settle = () => new Promise(resolve => setTimeout(resolve, 5));
 
 	// Right-click: nothing opens before the click
 	let items = menu(100 + 25, 40 + 10 + 95);
-	assert.deepEqual(items.map(i => i.label), ["Explain “strive” with Google (G)", "Hear “strive” on YouGlish (Y)", "Ask Claude about “strive” (C + X)"]);
+	assert.deepEqual(items.map(i => i.label), ["Explain “strive” with Google (G)", "Hear “strive” on YouGlish (Y)", "Ask Claude about “strive” (C)"]);
 	assert.deepEqual(pages, {});
 	items[0].onCommand();
 	assert.equal(pages.google.uri, "https://www.google.com/search?udm=50&hl=en&q=What does “strive” mean here? "
@@ -221,7 +219,7 @@ async function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 	// No saved chat: a new chat, and the link brings the question
 	assert.deepEqual(opened, ["claude://claude.ai/new?q=What does “strive” mean here? Explain it shortly, in simple words.\n"
 		+ "The sentence: “we strive hard”"]);
-	assert.deepEqual([copied, pages.claude, ClaudeChat.saved()], ["", undefined, []]);
+	assert.deepEqual([copied, pages.claude], ["", undefined]);
 	assert.equal(menu(100 + 25, 40 + 10 + 300).length, 0);
 
 	// Keys
@@ -282,18 +280,52 @@ async function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 		assert.equal(ClaudeChat.link(link), "");
 	}
 
-	// C only saves the word: Claude does not open
+	// The saved chat opens, and the question is pasted
 	context.Zotero.Items.get = () => ({ getField: () => "My Book" });
 	prefs[ClaudeChat.PREF_CHAT] = chat;
 	opened = [];
 	visible = "";
-	assert.equal(press("x"), false);
-	view._selectionRanges = [{ collapsed: false, text: "strive hard", position: { pageIndex: 0, rects: [[15, 700, 70, 710]] } }];
-	assert.equal(press("c"), true);
 	assert.equal(press("c"), true);
 	await settle();
-	assert.deepEqual([opened, copied, ClaudeChat.saved().length], [[], "", 1]);
-	assert.equal(toasts[0], "Saved “strive hard” for Claude. C + X opens Claude.");
+	assert.deepEqual([opened, visible, notes], [[chat], "", []]);
+	assert.deepEqual(pasted, ["What does “strive hard” mean here? Explain it shortly, in simple words.\n"
+		+ "The sentence: “we strive hard”\nFrom: My Book, page 10"]);
+	// If that fails, the user is told to paste
+	canPaste = false;
+	press("c");
+	await settle();
+	assert.equal(notes.length, 1);
+	// Claude Desktop is not installed: the browser
+	installed = false;
+	press("c");
+	await settle();
+	assert.deepEqual(launched, [`https://claude.ai/chat/${id}`]);
+	assert.equal(notes.length, 2);
+	installed = true;
+	launched.length = 0;
+
+	// With a session ID, C sends the question in the background and nothing opens
+	let sent = [], toasts = [], fail = "";
+	let realRun = ClaudeChat.runClaudeCode;
+	ClaudeChat.toast = (win, text) => toasts.push(text);
+	ClaudeChat.runClaudeCode = async (args, text) => {
+		await settle();
+		if (fail) throw new Error(fail);
+		sent.push([args.join(" "), text]);
+	};
+	prefs[ClaudeChat.PREF_SESSION] = "cse_01Abc";
+	opened = [];
+	Lookup.mouse = { view, x: 25, y: 10 + 95 };
+	Lookup.lastC = -Infinity;
+	assert.equal(press("x"), false);
+	assert.equal(press("c"), true);
+	press("c");
+	await ClaudeChat.queue;
+	assert.deepEqual(sent, [["-p --cloud cse_01Abc", "What does “strive” mean here? Explain it shortly, in simple words.\n"
+		+ "The sentence: “we strive hard”\nFrom: My Book, page 10"]]);
+	assert.deepEqual(toasts, ["Sending “strive” to Claude…", "Claude already has “strive”. C + X opens the chat.",
+		"Sent “strive” to Claude. C + X opens the chat."]);
+	assert.deepEqual(opened, []);
 	// X too late, or after another key, is not C + X
 	Lookup.lastC -= Lookup.COMBO;
 	assert.equal(press("x"), false);
@@ -301,60 +333,63 @@ async function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 	press("h");
 	assert.equal(press("x"), false);
 	assert.deepEqual(opened, []);
-	// C + X opens the saved chat, and the question is pasted. C may be held for long
+	// C + X also opens the chat. C may be held for long
 	press("c");
 	Lookup.lastC -= Lookup.COMBO;
 	press("c", { repeat: true });
 	assert.equal(press("x"), true);
 	assert.equal(press("x"), false);
-	await settle();
-	assert.deepEqual(ClaudeChat.saved(), []);
-	assert.deepEqual([opened, visible, notes], [[chat], "", []]);
-	assert.deepEqual(pasted, ["What does “strive hard” mean here? Explain it shortly, in simple words.\n"
-		+ "The sentence: “we strive hard”\nFrom: My Book, page 10"]);
-	// More words: one question
-	press("c");
-	view._selectionRanges = [];
-	Lookup.mouse = { view, x: 25, y: 10 + 95 };
-	press("c");
-	assert.equal(toasts.at(-1), "Saved “strive” for Claude (2 saved). C + X opens Claude.");
-	press("x");
-	await settle();
-	assert.equal(pasted[1], "Explain each of these shortly, in simple words, as it is used here.\n\n"
-		+ "1. “strive hard”\nThe sentence: “we strive hard”\nFrom: My Book, page 10\n\n"
-		+ "2. “strive”\nThe sentence: “we strive hard”\nFrom: My Book, page 10");
-	// Nothing under the mouse and nothing saved: only the chat opens
+	assert.deepEqual([opened, sent.length], [[chat], 1]);
+	// Nothing under the mouse: an old word is not sent
 	Lookup.mouse = null;
-	opened = [];
+	ClaudeChat.lastSent = "";
 	press("c");
-	press("x");
-	await settle();
-	assert.deepEqual([opened, pasted.length, ClaudeChat.saved()], [[chat], 2, []]);
-	// Too long for a link to a new chat: pasted
-	prefs[ClaudeChat.PREF_CHAT] = "";
-	for (let i = 0; i < 40; i++) ClaudeChat.save({ text: "word " + i, sentence: "A sentence with this word.", title: "My Book", page: "1" });
-	opened = [];
-	await ClaudeChat.ask();
-	assert.deepEqual([opened, pasted.length], [["claude://claude.ai/new"], 3]);
-	prefs[ClaudeChat.PREF_CHAT] = chat;
-	prefs[ClaudeChat.PREF_SAVED] = "broken";
-	assert.deepEqual(ClaudeChat.saved(), []);
+	await ClaudeChat.queue;
+	assert.equal(sent.length, 1);
+	// A question that failed can be sent again
 	Lookup.mouse = { view, x: 25, y: 10 + 95 };
-	// If that fails, the user is told to paste
-	canPaste = false;
+	fail = "Error: sessions require authentication with a Claude.ai account";
+	press("c");
+	await ClaudeChat.queue;
+	assert.equal(toasts.at(-1), "Not sent: “strive”. Run this in a terminal: claude auth login");
+	fail = "";
+	press("c");
+	await ClaudeChat.queue;
+	assert.equal(sent.length, 2);
+	// Only a session ID, no link: the browser
+	prefs[ClaudeChat.PREF_CHAT] = "";
 	press("c");
 	press("x");
-	await settle();
-	assert.equal(notes.length, 1);
-	// Claude Desktop is not installed: the browser
-	installed = false;
-	press("c");
-	press("x");
-	await settle();
-	assert.deepEqual(launched, [`https://claude.ai/chat/${id}`]);
-	assert.equal(notes.length, 2);
-	installed = true;
+	assert.deepEqual(launched, ["https://claude.ai/code/session_01Abc"]);
 	launched.length = 0;
+	prefs[ClaudeChat.PREF_CHAT] = chat;
+	prefs[ClaudeChat.PREF_SESSION] = "";
+
+	// Claude Code gets the question through stdin
+	let ran, output, exitCode;
+	Object.assign(context, { setTimeout, clearTimeout });
+	context.ChromeUtils = { importESModule: () => ({ Subprocess: {
+		pathSearch: async () => { throw new Error("not found"); },
+		call: async (options) => {
+			ran = { ...options, text: "" };
+			return {
+				stdin: { write: async (text) => { ran.text += text; }, close: async () => {} },
+				stdout: { readString: async () => { let part = output; output = ""; return part; } },
+				wait: async () => ({ exitCode }), kill() {},
+			};
+		},
+	} }) };
+	context.Components.interfaces.nsIFile = {};
+	context.Services.dirsvc = { get: () => ({ path: "home" }) };
+	context.PathUtils = { join: (...parts) => parts.join("/") };
+	context.IOUtils = { exists: async () => true };
+	[output, exitCode] = ["Sent", 0];
+	await realRun.call(ClaudeChat, ["-p"], "--help");
+	assert.deepEqual([ran.command, [...ran.arguments], ran.text], ["home/.local/bin/claude.exe", ["-p"], "--help"]);
+	[output, exitCode] = ["Error: no", 1];
+	await assert.rejects(realRun.call(ClaudeChat, ["-p"], ""), /Error: no/);
+	context.IOUtils.exists = async () => false;
+	await assert.rejects(realRun.call(ClaudeChat, ["-p"], ""), /not installed/);
 
 	// Pasting: only into Claude, and only when no other key is held
 	let active, held, pressed, closed;
@@ -383,13 +418,21 @@ async function testLookup({ Lookup, YouGlish, ClaudeChat, GoogleMeaning }) {
 	};
 	copied = id;
 	ClaudeChat.chooseChat("win");
-	assert.deepEqual([offered, alerts, prefs[ClaudeChat.PREF_CHAT]], [id, 1, chat]);
+	assert.deepEqual([offered, alerts, prefs[ClaudeChat.PREF_CHAT]], [chat, 1, chat]);
 	answer = "";
 	ClaudeChat.chooseChat("win");
 	assert.equal(prefs[ClaudeChat.PREF_CHAT], "");
 	answer = id;
 	ClaudeChat.chooseChat("win");
 	assert.equal(prefs[ClaudeChat.PREF_CHAT], chat);
+	// A copied session ID is added to the saved link
+	copied = "https://claude.ai/code/session_01Abc?from=cli&m=0";
+	answer = `cse_01Abc https://claude.ai/chat/${id}`;
+	ClaudeChat.chooseChat("win");
+	assert.equal(offered, chat + " session_01Abc");
+	assert.deepEqual([prefs[ClaudeChat.PREF_CHAT], prefs[ClaudeChat.PREF_SESSION]], [chat, "cse_01Abc"]);
+	for (let text of ["cse_1 and more", "cse_1;calc", "cse_1 cse_2", "--help"]) assert.equal(ClaudeChat.parse(text).ok, false);
+	prefs[ClaudeChat.PREF_SESSION] = "";
 
 	// If the panel can't open, the word opens in the browser
 	panel.load = () => { throw new Error("no panel"); };

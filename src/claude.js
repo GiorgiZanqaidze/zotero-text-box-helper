@@ -1,14 +1,16 @@
-/* Claude: ask about words in the Claude Desktop app.
+/* Claude: ask about a word in the Claude Desktop app.
  *
- * C only saves a word, so the user stays in the book. C + X opens Claude with all the
- * saved words in one question.
+ * The user saves one chat (Tools menu): its session ID, its link, or both.
  *
- * The user saves the link of one chat (Tools menu). Then a question goes into the text
- * box of that chat: a link can open a chat but can't bring text with it, so the question
- * is copied, and on Windows also pasted. Without a saved chat it is a new chat.
+ * With a session ID, Claude Code (its command line program) sends the question to the
+ * chat in the background. No window opens and Claude starts to answer. C + X also opens
+ * the chat.
  *
- * The user reads and sends every question. This plugin does not see the chat, and it
- * needs no API key.
+ * Without a session ID, the question goes into the text box of the chat, and the user
+ * sends it. A link can open a chat but can't bring text with it, so the question is
+ * copied, and on Windows also pasted. Without a saved chat it is a new chat.
+ *
+ * This plugin does not see the chat, and it needs no API key.
  */
 var ClaudeChat = {
 	id: "claude",
@@ -16,10 +18,11 @@ var ClaudeChat = {
 	PREF_CHAT: "textBoxHelper.claudeChat",
 	// How long Claude needs to show the chat, in milliseconds
 	PREF_WAIT: "textBoxHelper.claudeWait",
-	// The words that wait for Claude, so that they are still there after a restart
-	PREF_SAVED: "textBoxHelper.claudeSaved",
-	// A longer link may not reach Claude
-	MAX_LINK: 1800,
+	PREF_SESSION: "textBoxHelper.claudeSession",
+	// Claude Code gets this long to send a question, in milliseconds
+	SEND_TIME: 60000,
+	lastSent: "",
+	queue: Promise.resolve(),
 	menus: new Map(),
 
 	label(text) {
@@ -35,55 +38,112 @@ var ClaudeChat = {
 		return lines.join("\n");
 	},
 
-	questions(list) {
-		if (list.length < 2) return list.map(lookup => this.question(lookup)).join("");
-		return "Explain each of these shortly, in simple words, as it is used here.\n\n"
-			+ list.map(({ text, sentence, title, page }, i) => [
-				`${i + 1}. “${text}”`,
-				sentence && `The sentence: “${sentence}”`,
-				title && `From: ${title}${page ? `, page ${page}` : ""}`,
-			].filter(Boolean).join("\n")).join("\n\n");
+	// ---- Send in the background ----
+
+	session() {
+		return this.sessionID(Zotero.Prefs.get(this.PREF_SESSION));
 	},
 
-	// ---- Saved words ----
+	// Sends the question to the saved session. The user stays in the book.
+	send(win, lookup) {
+		let question = this.question(lookup), session = this.session();
+		let short = lookup.text.length > 30 ? lookup.text.slice(0, 29) + "…" : lookup.text;
+		// C + X on the same word only opens the chat
+		if (question == this.lastSent) {
+			this.toast(win, `Claude already has “${short}”. C + X opens the chat.`);
+			return this.queue;
+		}
+		this.lastSent = question;
+		this.toast(win, `Sending “${short}” to Claude…`, this.SEND_TIME);
+		// One after another, so that the questions arrive in order
+		this.queue = this.queue.then(async () => {
+			try {
+				await this.runClaudeCode(["-p", "--cloud", session], question);
+				this.toast(win, `Sent “${short}” to Claude. C + X opens the chat.`);
+			}
+			catch (e) {
+				Zotero.logError(e);
+				if (this.lastSent == question) this.lastSent = "";
+				this.toast(win, `Not sent: “${short}”. ${this.reason(e)}`, 10000);
+			}
+		});
+		return this.queue;
+	},
 
-	saved() {
+	reason(error) {
+		let text = String(error?.message || error);
+		if (/authenticat|log ?in/i.test(text)) return "Run this in a terminal: claude auth login";
+		return text.replace(/^Error: /, "").slice(0, 250);
+	},
+
+	// The text goes in through stdin: it can be long, and nothing in it can become an option
+	async runClaudeCode(args, text) {
+		let { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
+		let process = await Subprocess.call({
+			command: await this.claudeCode(Subprocess),
+			arguments: args,
+			workdir: this.home(),
+			stderr: "stdout",
+		});
+		let late = false;
+		let timer = setTimeout(() => {
+			late = true;
+			process.kill();
+		}, this.SEND_TIME);
 		try {
-			let list = JSON.parse(Zotero.Prefs.get(this.PREF_SAVED) || "[]");
-			return Array.isArray(list) ? list : [];
+			try {
+				await process.stdin.write(text);
+				await process.stdin.close();
+			}
+			catch (e) {
+				// Claude Code stopped before it read the question. Its output says why
+			}
+			let output = "", part;
+			while ((part = await process.stdout.readString())) output += part;
+			let { exitCode } = await process.wait();
+			if (late) throw new Error("Claude Code did not answer.");
+			if (exitCode) throw new Error(output.trim() || `Claude Code stopped with code ${exitCode}.`);
+		}
+		finally {
+			clearTimeout(timer);
+		}
+	},
+
+	home() {
+		return Services.dirsvc.get("Home", Components.interfaces.nsIFile).path;
+	},
+
+	async claudeCode(Subprocess) {
+		// Where the installer puts it. Zotero may have started before it was in PATH
+		let file = PathUtils.join(this.home(), ".local", "bin", Zotero.isWin ? "claude.exe" : "claude");
+		if (await IOUtils.exists(file)) return file;
+		try {
+			return await Subprocess.pathSearch("claude");
 		}
 		catch (e) {
-			return [];
+			throw new Error("Claude Code is not installed on this computer.");
 		}
 	},
 
-	// Saves a word for the next question. The same word in the same sentence counts once.
-	// Returns how many words are saved
-	save({ text, sentence, title, page }) {
-		let list = this.saved();
-		if (!list.some(old => old.text == text && old.sentence == sentence && old.title == title)) {
-			list.push({ text, sentence, title, page });
-			Zotero.Prefs.set(this.PREF_SAVED, JSON.stringify(list));
-		}
-		return list.length;
-	},
-
-	// Opens the chat, with a question about all the saved words if there are any
-	async ask() {
+	// Opens the chat of the session
+	show() {
 		let chat = this.link(Zotero.Prefs.get(this.PREF_CHAT));
-		let question = this.questions(this.saved());
+		if (chat) this.launch(chat);
+		else Zotero.launchURL("https://claude.ai/code/" + this.session().replace(/^cse_/, "session_"));
+	},
+
+	// ---- Or open Claude with the question ----
+
+	// Opens the chat, with the question if there is one
+	async ask(lookup) {
+		let chat = this.link(Zotero.Prefs.get(this.PREF_CHAT));
+		let question = lookup ? this.question(lookup) : "";
 		if (!chat) {
-			let link = "claude://claude.ai/new" + (question ? "?q=" + encodeURIComponent(question) : "");
-			if (link.length <= this.MAX_LINK) {
-				this.launch(link);
-				this.forget();
-				return;
-			}
-			chat = "claude://claude.ai/new";
+			this.launch("claude://claude.ai/new" + (question ? "?q=" + encodeURIComponent(question) : ""));
+			return;
 		}
 		if (question) Zotero.Utilities.Internal.copyTextToClipboard(question);
 		let opened = this.launch(chat);
-		this.forget();
 		if (!question) return;
 		let pasted = false;
 		try {
@@ -93,10 +153,6 @@ var ClaudeChat = {
 			Zotero.logError(e);
 		}
 		if (!pasted) this.say("Your question is copied. Press Ctrl+V in the chat.");
-	},
-
-	forget() {
-		Zotero.Prefs.set(this.PREF_SAVED, "");
 	},
 
 	// Opens a link of ours without Zotero's question "Open the claude link with Claude?".
@@ -125,6 +181,19 @@ var ClaudeChat = {
 		return path && !/^(new|login|logout|magic|onboarding)\b/.test(path) ? "claude://claude.ai/" + path : "";
 	},
 
+	// A session ID or the link of a session -> the ID, or ""
+	sessionID(text) {
+		return /^(?:https:\/\/claude\.ai\/code\/)?((?:cse|session)_\w+)(?:[?#].*)?$/.exec((text || "").trim())?.[1] || "";
+	},
+
+	// A text with a link, a session ID or both -> { chat, session }
+	parse(text) {
+		let parts = (text || "").trim().split(/\s+/).filter(Boolean);
+		let session = parts.map(part => this.sessionID(part)).find(Boolean) || "";
+		let chat = parts.map(part => this.sessionID(part) ? "" : this.link(part)).find(Boolean) || "";
+		return { chat, session, ok: parts.length == !!chat + !!session };
+	},
+
 	say(text) {
 		let message = new Zotero.ProgressWindow({ closeOnClick: true });
 		message.changeHeadline("Claude");
@@ -135,7 +204,7 @@ var ClaudeChat = {
 
 	// A short message in the Zotero window. A window of its own could take the keyboard
 	// from the book, and then the X of C + X would not arrive.
-	toast(win, text) {
+	toast(win, text, time = 2500) {
 		this.hideToast();
 		let toast = win.document.createElementNS("http://www.w3.org/1999/xhtml", "div");
 		toast.className = "tbh-toast";
@@ -144,7 +213,7 @@ var ClaudeChat = {
 			+ "border-radius:8px;background:#333;color:#fff;font:13px sans-serif;pointer-events:none;"
 			+ "box-shadow:0 2px 12px rgba(0,0,0,.35);";
 		win.document.documentElement.append(toast);
-		this.shown = { toast, timer: setTimeout(() => this.hideToast(), 2500) };
+		this.shown = { toast, timer: setTimeout(() => this.hideToast(), time) };
 	},
 
 	hideToast() {
@@ -230,20 +299,28 @@ var ClaudeChat = {
 
 	chooseChat(win) {
 		let title = "Claude chat for your questions";
-		let saved = Zotero.Prefs.get(this.PREF_CHAT) || "";
-		let copied = Zotero.Utilities.Internal.getClipboard("text/plain") || "";
-		let input = { value: this.link(copied) ? copied.trim() : saved };
+		let copied = this.parse(Zotero.Utilities.Internal.getClipboard("text/plain"));
+		if (!copied.ok) copied = {};
+		let input = { value: [
+			copied.chat || this.link(Zotero.Prefs.get(this.PREF_CHAT)),
+			copied.session || this.session(),
+		].filter(Boolean).join(" ") };
 		let ok = Services.prompt.prompt(win, title,
-			"Paste the link of a Claude chat. The keys C + X then write your question in this chat, "
-			+ "in Claude Desktop. You read it and press Enter.\n\n"
+			"Paste the session ID of a Claude chat (cse_...), its link, or both with a space between them.\n\n"
+			+ "With a session ID, the key C sends your question at once, in the background. "
+			+ "C + X also opens the chat.\n\n"
+			+ "With only a link, C opens the chat and writes your question there. You press Enter.\n\n"
 			+ "Leave it empty to ask every question in a new chat.", input, null, {});
 		if (!ok) return;
-		let link = this.link(input.value);
-		if (input.value.trim() && !link) {
-			Services.prompt.alert(win, title, "This is not a link of a Claude chat. It looks like this: https://claude.ai/chat/...");
+		let found = this.parse(input.value);
+		if (!found.ok) {
+			Services.prompt.alert(win, title, "This is not a Claude chat. A link looks like this: "
+				+ "https://claude.ai/chat/... and a session ID looks like this: cse_...");
 			return;
 		}
-		Zotero.Prefs.set(this.PREF_CHAT, link);
+		Zotero.Prefs.set(this.PREF_CHAT, found.chat);
+		Zotero.Prefs.set(this.PREF_SESSION, found.session);
+		this.lastSent = "";
 	},
 
 	addMenu(win) {
